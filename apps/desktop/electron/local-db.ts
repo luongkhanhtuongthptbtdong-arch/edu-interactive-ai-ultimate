@@ -41,6 +41,19 @@ export class LocalDb {
         CREATE INDEX IF NOT EXISTS questions_filter_idx ON questions (subject, grade, chapter, level, type);`);
       v = 2;
     }
+    if (v < 3) {
+      // Giai đoạn 3: thư viện học liệu. Tệp nằm trong thư mục userData/library; nội dung chữ để tìm kiếm FTS4
+      // (lưu dạng bỏ dấu để tìm "tam giac" ra "tam giác").
+      this.db.run(`CREATE TABLE IF NOT EXISTS library_items (
+          id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '', grade INTEGER,
+          topic TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+          file_name TEXT NOT NULL, stored_name TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL UNIQUE,
+          text TEXT NOT NULL DEFAULT '', text_source TEXT NOT NULL DEFAULT 'none', text_info TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS library_filter_idx ON library_items (kind, subject, grade);
+        CREATE VIRTUAL TABLE IF NOT EXISTS library_fts USING fts4(body);`);
+      v = 3;
+    }
     this.setMeta('schema_version', String(v));
     this.flush();
   }

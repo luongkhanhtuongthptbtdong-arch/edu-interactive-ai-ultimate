@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { readFile, writeFile } from 'node:fs/promises';
-import { app, BrowserWindow, dialog, ipcMain, shell, nativeTheme, Menu } from 'electron';
+import { basename, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { copyFile, readFile, stat, writeFile } from 'node:fs/promises';
+import { app, BrowserWindow, dialog, ipcMain, shell, nativeTheme, nativeImage, Menu } from 'electron';
 import { ZodError } from 'zod';
 import { LocalDb } from './local-db.js';
 import { SecureStore } from './secure-store.js';
@@ -10,6 +11,8 @@ import { getDeviceInfo } from './device.js';
 import { LicenseGuard } from './license-guard.js';
 import { ContentStore } from './content-store.js';
 import { extractDocument } from './doc-extract.js';
+import { LIBRARY_KINDS, LibraryStore } from './library-store.js';
+import { OCR_LANGS, OcrService, type OcrLang } from './ocr.js';
 
 const isDev = !app.isPackaged && !!process.env.VITE_DEV_SERVER_URL;
 const resourcesDir = app.isPackaged ? process.resourcesPath : join(__dirname, '..', 'resources');
@@ -157,6 +160,172 @@ async function bootstrap() {
         throw new Error('File không phải JSON hợp lệ.');
       }
       return store.importQuestions(parsed);
+    }),
+  );
+
+  // ---- Giai đoạn 3: thư viện học liệu, ảnh, OCR ngoại tuyến, ảnh → bài toán (AI) ----
+  const library = new LibraryStore(db, join(app.getPath('userData'), 'library'));
+  const ocr = new OcrService({
+    dir: app.isPackaged ? join(process.resourcesPath, 'ocr') : join(__dirname, '..', 'ocr-dist'),
+    cacheDir: join(app.getPath('userData'), 'ocr-cache'),
+  });
+  app.on('will-quit', () => void ocr.terminate());
+
+  /** Ảnh đang làm việc giữ trong tiến trình main (không gửi dữ liệu lớn qua IPC nhiều lần). */
+  interface WorkImage { fileName: string; path: string; img: Electron.NativeImage; libraryId: string | null }
+  const images = new Map<string, WorkImage>();
+  const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
+  const fit = (img: Electron.NativeImage, max: number) => {
+    const { width, height } = img.getSize();
+    const k = Math.min(1, max / Math.max(width, height));
+    return k < 1 ? img.resize({ width: Math.round(width * k), height: Math.round(height * k), quality: 'best' }) : img;
+  };
+  const openImage = async (path: string, libraryId: string | null, displayName = basename(path)) => {
+    const st = await stat(path);
+    if (st.size > MAX_IMAGE_BYTES) throw new Error('Ảnh lớn hơn 30 MB.');
+    const img = nativeImage.createFromBuffer(await readFile(path));
+    if (img.isEmpty()) throw new Error('Không đọc được ảnh. Hỗ trợ ảnh PNG hoặc JPEG.');
+    const id = randomUUID();
+    images.set(id, { fileName: displayName, path, img, libraryId });
+    while (images.size > 6) images.delete(images.keys().next().value!);
+    const { width, height } = img.getSize();
+    return { imageId: id, fileName: displayName, width, height, libraryId, preview: fit(img, 1400).toDataURL() };
+  };
+  const workImage = (id: unknown) => {
+    const w = images.get(str(id, 64));
+    if (!w) throw new Error('Ảnh không còn trong phiên làm việc, hãy chọn lại.');
+    return w;
+  };
+
+  ipcMain.handle('library:list', safe((filter: unknown) => library.list(filter ?? {})));
+  ipcMain.handle('library:facets', safe(() => library.facets()));
+  ipcMain.handle('library:get', safe((id: unknown) => library.get(str(id, 64))));
+  ipcMain.handle('library:update', safe((id: unknown, meta: unknown) => library.update(str(id, 64), meta)));
+  ipcMain.handle('library:setText', safe((id: unknown, text: unknown) => library.setText(str(id, 64), text, 'manual', 'Giáo viên nhập/sửa')));
+  ipcMain.handle('library:delete', safe((id: unknown) => library.delete(str(id, 64))));
+  ipcMain.handle(
+    'library:import',
+    safe(async (meta: unknown) => {
+      const r = await dialog.showOpenDialog(win!, {
+        title: 'Thêm học liệu vào thư viện',
+        properties: ['openFile', 'multiSelections'],
+        filters: [
+          { name: 'Học liệu', extensions: Object.values(LIBRARY_KINDS).flat().map((e) => e.slice(1)) },
+        ],
+      });
+      if (r.canceled || !r.filePaths.length) return null;
+      return library.importFiles(r.filePaths, (meta ?? {}) as Record<string, unknown>);
+    }),
+  );
+  ipcMain.handle(
+    'library:open',
+    safe(async (id: unknown) => {
+      const err = await shell.openPath(library.filePath(str(id, 64)));
+      if (err) throw new Error(`Không mở được tệp: ${err}`);
+      return true;
+    }),
+  );
+  ipcMain.handle('library:reveal', safe((id: unknown) => shell.showItemInFolder(library.filePath(str(id, 64)))));
+  ipcMain.handle(
+    'library:saveCopy',
+    safe(async (id: unknown) => {
+      const item = library.get(str(id, 64));
+      const r = await dialog.showSaveDialog(win!, { title: 'Lưu bản sao', defaultPath: item.fileName });
+      if (r.canceled || !r.filePath) return null;
+      await copyFile(library.filePath(item.id), r.filePath);
+      return r.filePath;
+    }),
+  );
+  ipcMain.handle(
+    'library:asSource',
+    safe((id: unknown) => {
+      const it = library.get(str(id, 64));
+      if (!it.text.trim()) throw new Error('Học liệu này chưa có nội dung chữ (ảnh cần nhận dạng OCR trước).');
+      return { fileName: it.fileName, kind: it.kind, text: it.text.slice(0, 60_000), chars: it.text.length, truncated: it.text.length > 60_000 };
+    }),
+  );
+
+  ipcMain.handle('ocr:status', () => ({ ...ocr.available(), langs: OCR_LANGS }));
+  ipcMain.handle(
+    'images:pick',
+    safe(async () => {
+      const r = await dialog.showOpenDialog(win!, { title: 'Chọn ảnh đề bài / tài liệu', properties: ['openFile'], filters: [{ name: 'Ảnh', extensions: ['png', 'jpg', 'jpeg'] }] });
+      if (r.canceled || !r.filePaths[0]) return null;
+      return openImage(r.filePaths[0], null);
+    }),
+  );
+  ipcMain.handle(
+    'images:fromLibrary',
+    safe(async (id: unknown) => {
+      const it = library.get(str(id, 64));
+      if (it.kind !== 'image') throw new Error('Học liệu này không phải ảnh.');
+      return openImage(library.filePath(it.id), it.id, it.fileName);
+    }),
+  );
+  ipcMain.handle(
+    'ocr:recognize',
+    safe(async (imageId: unknown, langs: unknown) => {
+      const w = workImage(imageId);
+      const ls = (Array.isArray(langs) ? langs : ['vie', 'eng']).filter((l): l is OcrLang => (OCR_LANGS as readonly string[]).includes(l as string));
+      if (!ls.length) throw new Error('Chọn ít nhất một ngôn ngữ nhận dạng.');
+      return ocr.recognize(fit(w.img, 3000).toPNG(), ls);
+    }),
+  );
+  ipcMain.handle(
+    'scan:imageProblem',
+    safe(async (imageId: unknown, opts: unknown) => {
+      const w = workImage(imageId);
+      const o = (opts && typeof opts === 'object' ? opts : {}) as Record<string, unknown>;
+      // Ảnh gửi AI: tối đa 2048 px, JPEG 85% (đủ đọc chữ, giảm dung lượng/chi phí). Ảnh không được máy chủ lưu lại.
+      const base64 = fit(w.img, 2048).toJPEG(85).toString('base64');
+      const body = {
+        image: { mimeType: 'image/jpeg', base64 },
+        task: o.task === 'solve' ? 'solve' : 'transcribe',
+        ...(typeof o.subject === 'string' && o.subject ? { subject: o.subject.slice(0, 80) } : {}),
+        ...(typeof o.grade === 'number' ? { grade: o.grade } : {}),
+        ...(typeof o.ocrText === 'string' && o.ocrText.trim() ? { ocrText: o.ocrText.slice(0, 20_000) } : {}),
+        ...(typeof o.instructions === 'string' && o.instructions.trim() ? { instructions: o.instructions.slice(0, 1000) } : {}),
+      };
+      const r = await api.request('POST', '/api/ai/image-problem', body);
+      if (!r.ok) throw new Error(r.error?.message ?? 'Lỗi gọi AI');
+      return r.data;
+    }),
+  );
+  ipcMain.handle(
+    'scan:saveToLibrary',
+    safe(async (imageId: unknown, text: unknown, meta: unknown) => {
+      const w = workImage(imageId);
+      const t = typeof text === 'string' ? text : '';
+      let id = w.libraryId;
+      if (!id) {
+        const r = await library.importFiles([w.path], (meta ?? {}) as Record<string, unknown>);
+        id = r.added[0]?.id ?? null;
+        if (!id) throw new Error(r.skipped[0]?.reason ?? 'Không thêm được ảnh vào thư viện');
+        w.libraryId = id;
+      }
+      return library.setText(id, t, 'ocr', 'Nhận dạng chữ (OCR)');
+    }),
+  );
+  ipcMain.handle(
+    'files:saveExport',
+    safe(async (kind: unknown, name: unknown, data: unknown) => {
+      const k = str(kind, 8);
+      const spec: Record<string, { ext: string; label: string; max: number }> = {
+        svg: { ext: 'svg', label: 'Ảnh vector SVG', max: 10_000_000 },
+        png: { ext: 'png', label: 'Ảnh PNG', max: 30_000_000 },
+        txt: { ext: 'txt', label: 'Văn bản', max: 5_000_000 },
+      };
+      const sp = spec[k];
+      if (!sp || typeof data !== 'string' || data.length > sp.max) throw new Error('Dữ liệu xuất không hợp lệ.');
+      const safeName = str(name, 120).replace(/[\\/:*?"<>|]/g, '_') || 'ket-qua';
+      const r = await dialog.showSaveDialog(win!, { title: 'Lưu tệp', defaultPath: `${safeName}.${sp.ext}`, filters: [{ name: sp.label, extensions: [sp.ext] }] });
+      if (r.canceled || !r.filePath) return null;
+      if (k === 'png') {
+        const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(data);
+        if (!m) throw new Error('Ảnh PNG không hợp lệ.');
+        await writeFile(r.filePath, Buffer.from(m[1]!, 'base64'));
+      } else await writeFile(r.filePath, data, 'utf8');
+      return r.filePath;
     }),
   );
 

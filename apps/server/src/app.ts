@@ -24,7 +24,9 @@ export function createApp(ctx: AppContext) {
       credentials: false,
     }),
   );
-  app.use(express.json({ limit: '1mb' }));
+  const json = express.json({ limit: '1mb' });
+  // /api/ai/image-problem tự phân tích thân (tối đa 12 MB) sau bước xác thực, tránh nhận ảnh lớn từ người chưa đăng nhập.
+  app.use((req, res, next) => (req.path === '/api/ai/image-problem' ? next() : json(req, res, next)));
   app.use(
     '/api',
     rateLimit({

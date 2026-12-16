@@ -35,7 +35,15 @@ export class OpenAiProvider implements AiProvider {
       model: req.model,
       messages: [
         { role: 'system', content: req.system },
-        { role: 'user', content: req.prompt },
+        {
+          role: 'user',
+          content: req.images?.length
+            ? [
+                { type: 'text', text: req.prompt },
+                ...req.images.map((im) => ({ type: 'image_url', image_url: { url: `data:${im.mimeType};base64,${im.base64}`, detail: 'high' } })),
+              ]
+            : req.prompt,
+        },
       ],
       max_completion_tokens: req.maxOutputTokens ?? 8000,
     };

@@ -58,3 +58,10 @@ Xem [LICENSING.md](LICENSING.md).
 | Mật mã bản quyền | Ed25519 (node:crypto) |
 | Kiểm thử | Vitest + Supertest (PostgreSQL thật), Playwright điều khiển Electron |
 | Đóng gói | electron-builder (NSIS, Portable, zip) |
+
+## Giai đoạn 3 — học liệu, OCR, công cụ Toán
+- **Thư viện học liệu** (`apps/desktop/electron/library-store.ts`): tệp sao chép vào `userData/library/<uuid>.<ext>`; thông tin + nội dung chữ trong SQLite (schema v3, bảng `library_items`), chỉ mục toàn văn **FTS4** (sql.js không có FTS5) trên văn bản đã bỏ dấu (`fold()` giữ nguyên độ dài chuỗi để cắt trích đoạn từ văn bản gốc).
+- **OCR ngoại tuyến** (`electron/ocr.ts`, `electron/ocr-worker.ts`): Tesseract.js 7 (lõi WASM SIMD-LSTM) chạy trong `worker_threads`. Worker được build riêng vào `ocr-dist/` cùng lõi WASM và dữ liệu `vie`/`eng` (tessdata_best_int) bởi `scripts/prepare-ocr.mjs`, đóng gói vào `resources/ocr` **ngoài asar**. Bộ điều hợp `fetch` của worker luôn ném lỗi ⇒ không bao giờ tải dữ liệu từ CDN. Worker tự giải phóng sau 2 phút rảnh. Giấy phép: Tesseract/tesseract.js và dữ liệu tessdata — Apache-2.0 (`LICENSE-tesseract-core.txt` đi kèm).
+- **Ảnh → bài toán**: ảnh giữ trong tiến trình main (`nativeImage`), thu nhỏ ≤ 2048 px JPEG 85% rồi gửi `POST /api/ai/image-problem`. Máy chủ chỉ phân tích thân 12 MB **sau** khi xác thực + kiểm tra bản quyền (các đường dẫn khác giới hạn 1 MB). `packages/ai-engine/src/image-problem.ts`: schema tách `givens` (source text/figure) / `inferred` / `unreadable`; `checkImageProblem()` đối chiếu số liệu bằng mã.
+- **`packages/math-engine`**: bộ phân tích cú pháp đệ quy (không `eval`) → cây biểu thức → giá trị số / LaTeX; phân tích số (lấy mẫu, cắt đoạn tại tiệm cận bằng kiểm tra trung điểm, nghiệm bằng chia đôi + golden-section cho nghiệm kép, cực trị); phân số BigInt cho lời giải chính xác (bậc hai, hệ Gauss–Jordan).
+- Thời gian chờ desktop → máy chủ: 20 giây; `POST /api/ai/*` 10 phút (AI thật + thử lại + dự phòng).

@@ -145,12 +145,21 @@ export class ApiClient {
         if (!this.hasRefreshToken) return { ok: false, status: 401, error: { code: 'unauthorized', message: 'Vui lòng đăng nhập.' } };
       }
     }
-    let r = await this.raw<T>(method, path, body, this.accessToken);
-    if (r.status === 401 && (await this.refresh())) r = await this.raw<T>(method, path, body, this.accessToken);
+    const timeout = requestTimeoutMs(method, path);
+    let r = await this.raw<T>(method, path, body, this.accessToken, timeout);
+    if (r.status === 401 && (await this.refresh())) r = await this.raw<T>(method, path, body, this.accessToken, timeout);
     return r;
   }
 
   publicRequest<T = unknown>(method: string, path: string) {
     return this.raw<T>(method, path, undefined, null, 8000);
   }
+}
+
+/**
+ * Thời gian chờ: thao tác AI (soạn giáo án, sinh + kiểm chứng câu hỏi, đọc ảnh) với mô hình thật có thể mất vài phút
+ * (máy chủ còn tự thử lại/chuyển nhà cung cấp dự phòng), nên được chờ tối đa 10 phút; các API khác 20 giây.
+ */
+export function requestTimeoutMs(method: string, path: string): number {
+  return method.toUpperCase() === 'POST' && path.startsWith('/api/ai/') ? 600_000 : 20_000;
 }

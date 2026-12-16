@@ -9,7 +9,7 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 |---|---|
 | 1 – Nền tảng | **Hoàn thành** (trừ bộ cài NSIS — xem dưới) |
 | 2 – AI | **Phần lõi hoàn thành** — đã kiểm thử với máy chủ AI giả lập; **chưa kiểm thử với OpenAI/Gemini thật** (không có API key). Tạo đề theo ma trận/trộn đề/chấm điểm chưa làm. |
-| 3 – Học liệu | ⬜ Chưa làm |
+| 3 – Học liệu | **Hoàn thành phần lõi** — thư viện học liệu, OCR ngoại tuyến, ảnh → bài toán (AI, kiểm thử với giả lập), công cụ Toán. Chưa có: OCR PDF scan, nhận dạng chữ viết tay/công thức ngoại tuyến. |
 | 4 – Tài liệu | ⬜ Chưa làm |
 | 5 – Lớp học tương tác | ⬜ Chưa làm |
 | 6 – PowerPoint & SCORM | ⬜ Chưa làm |
@@ -67,15 +67,39 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 
 **Điều kiện để AI chạy thật:** đặt `AI_KEYS_ENCRYPTION_KEY` trên máy chủ và Super Admin nhập API key trả phí (OpenAI Platform hoặc Google AI Studio) — xem `docs/DEPLOYMENT.md` §9. Tài khoản ChatGPT/Gemini thông thường không có API key. Chất lượng nội dung với mô hình thật **chưa được đánh giá**; đơn giá mặc định trong cài đặt cần chủ sở hữu cập nhật theo bảng giá hiện hành.
 
+## Giai đoạn 3 — chi tiết
+| Chức năng | Trạng thái | Bằng chứng |
+|---|---|---|
+| Thư viện học liệu cục bộ: thêm nhiều tệp (tài liệu, ảnh, video, âm thanh — danh sách trắng định dạng, chặn .exe/.js…), ≤ 500 MB/tệp, chống trùng theo SHA-256 | ✅ | `apps/desktop/test/library-store.test.ts`, E2E Giai đoạn 3 bước 2 |
+| Tìm kiếm toàn văn FTS4 không phân biệt dấu ("tam giac" ra "tam giác"), theo tên/thẻ/chủ đề/nội dung, trích đoạn kết quả; ký tự đặc biệt không phá truy vấn | ✅ | library-store.test.ts, E2E |
+| Sửa thông tin (môn, lớp, chủ đề, thẻ, ghi chú), xem/sửa nội dung chữ, mở tệp, mở thư mục, lưu bản sao, xóa có xác nhận | ✅ (sửa/xóa/tìm) · 🟢 (mở tệp/thư mục: gọi `shell` của hệ điều hành, chưa kiểm thử tự động) | E2E + chạy thử |
+| Dùng học liệu làm tài liệu nguồn cho Soạn bài giảng AI | ✅ | E2E bước 7 |
+| OCR ngoại tuyến (Tesseract 5 WASM, tiếng Việt + tiếng Anh, worker riêng, chặn mọi tải mạng) | ✅ | `apps/desktop/test/ocr.test.ts` (nhận đúng 100% ảnh mẫu, tin cậy 94%), E2E bước 3, **chạy trong bản đóng gói Linux** qua IPC thật |
+| Sửa, sao chép, lưu .txt, lưu ảnh + chữ OCR vào thư viện để tìm kiếm | ✅ | E2E bước 3, 6 |
+| Ảnh → bài toán bằng AI thị giác (OpenAI `image_url` / Gemini `inlineData`), chỉ chép đề hoặc chép + giải | ✅ với giả lập · ⛔ chưa gọi API thật | ai-engine `image-problem.test.ts`, server `ai.test.ts`, E2E bước 4 |
+| Tách **dữ kiện quan sát** (chữ đề / trên hình) và **suy luận** (kèm căn cứ), mục "không đọc rõ" | ✅ | schema + E2E |
+| Kiểm tra bằng mã: số liệu trong đề chuẩn hóa không có trong ảnh ⇒ lỗi; lệch OCR cục bộ, LaTeX lỗi, độ tin cậy thấp ⇒ cảnh báo | ✅ | image-problem.test.ts; E2E: mock cố ý thêm góc 37° ⇒ bị phát hiện |
+| Ảnh lớn chỉ được nhận sau xác thực + bản quyền (12 MB), ảnh không lưu trên máy chủ, chỉ ghi token/chi phí | ✅ | ai.test.ts (401 trước khi đọc thân, 413, 400 loại ảnh sai) |
+| Đưa đề từ ảnh vào ngân hàng câu hỏi (nguồn `photo`) qua trình soạn có kiểm tra | ✅ | E2E bước 5 |
+| Công cụ Toán — bộ phân tích biểu thức an toàn (không `eval`), nhân ngầm, ký hiệu Unicode, thông báo lỗi tiếng Việt | ✅ | `packages/math-engine/test` (19 test) |
+| Soạn công thức LaTeX: bảng ký hiệu, xem trước KaTeX, báo lỗi cú pháp, chuyển biểu thức → LaTeX, sao chép LaTeX/MathML | ✅ (LaTeX) · 🟡 (MathML: tạo đúng chuẩn, **chưa thử dán vào Word**) | E2E bước 8 |
+| Đồ thị tối đa 4 hàm: ngắt tại tiệm cận, khoảng y tự động, nghiệm (cả nghiệm kép), cực trị, giao điểm, bảng giá trị, xuất SVG/PNG | ✅ | math-engine test + E2E bước 9 (kiểm tra tệp PNG/SVG hợp lệ) |
+| Giải phương trình bậc hai (Δ / Δ', căn rút gọn, hệ số phân số) và hệ 2–3 ẩn bằng phân số chính xác, có các bước | ✅ | math-engine test + E2E bước 10 |
+| PDF dạng scan → OCR | ⬜ | Cần dựng trang PDF thành ảnh; hiện báo rõ "hãy xuất trang thành ảnh rồi Quét ảnh" |
+| Chữ viết tay, công thức toán trong OCR ngoại tuyến | ⛔ | Tesseract không hỗ trợ tốt; giao diện ghi rõ giới hạn và hướng sang "Đọc đề bằng AI" |
+| Vẽ hình học (dựng hình), xuất OMML | ⬜ | OMML thuộc Giai đoạn 4 |
+
+**Sửa lỗi Giai đoạn 2 phát hiện trong Giai đoạn 3:** desktop chỉ chờ máy chủ 20 giây cho mọi yêu cầu, trong khi AI thật có thể mất vài phút ⇒ yêu cầu `POST /api/ai/*` nay chờ tối đa 10 phút (`api-client.test.ts`). Máy giả lập trả lời tức thì nên E2E Giai đoạn 2 không phát hiện được.
+
 ## Lệnh tái hiện kiểm thử
 ```bash
-pnpm typecheck && pnpm lint && pnpm test        # 61 test / 8 file (cần PostgreSQL, xem README)
-pnpm build
+pnpm build && pnpm typecheck && pnpm lint && pnpm test   # 101 test / 13 file (cần PostgreSQL, xem README)
 # E2E (cần server chạy ở :8787 và Super Admin owner@edu.local / OwnerPass2026 hoặc biến E2E_ADMIN_*):
 pnpm test:e2e:desktop                            # Giai đoạn 1: 12 bước
 # Giai đoạn 2: server phải chạy với OPENAI_BASE_URL=http://127.0.0.1:8799/v1 và mock:
 node tests/e2e/mock-ai-server.mjs 8799 &
 pnpm test:e2e:ai                                 # 7 bước
+pnpm test:e2e:phase3                             # 11 bước (cùng điều kiện như trên)
 ```
 
 ## File chính đã tạo
@@ -86,6 +110,7 @@ pnpm test:e2e:ai                                 # 7 bước
 - `apps/desktop/electron/{main,preload,api-client,license-guard,local-db,secure-store,device}.ts`
 - `apps/desktop/src/{App,main}.tsx`, `pages/*`, `pages/admin/*`, `components/*`
 - `tests/e2e/desktop.e2e.cjs`, `.github/workflows/ci.yml`, `docs/*`
+- Giai đoạn 3: `packages/math-engine/src/{expr,analysis,fraction,solve}.ts`, `packages/ai-engine/src/image-problem.ts`, `apps/desktop/electron/{library-store,ocr,ocr-worker}.ts`, `apps/desktop/scripts/prepare-ocr.mjs`, `apps/desktop/src/pages/{LibraryPage,ScanPage,MathToolsPage}.tsx`, `apps/desktop/src/components/LibraryPicker.tsx`, `tests/e2e/phase3.e2e.cjs`
 - Giai đoạn 2: `packages/ai-engine/src/*`, `packages/database/migrations/002_ai.sql`, `apps/server/src/{services/ai-service,routes/ai,lib/secret-box,middleware/license}.ts`, `apps/desktop/electron/{doc-extract,content-store}.ts`, `apps/desktop/src/pages/{AiSettingsPage,LessonAiPage,QuestionBankPage}.tsx`, `apps/desktop/src/components/{MathText,LessonPlanView,QuestionView,QuestionEditor,SourceDocPicker}.tsx`, `tests/e2e/{ai.e2e.cjs,mock-ai-server.mjs}` (mock CHỈ dùng kiểm thử)
 
 ## Lỗi/hạn chế còn tồn tại
@@ -98,8 +123,10 @@ pnpm test:e2e:ai                                 # 7 bước
 
 7. AI chưa được thử với OpenAI/Gemini thật (thiếu API key) — có thể khác biệt nhỏ về định dạng phản hồi của mô hình mới; lớp sửa JSON + schema sẽ báo lỗi rõ thay vì hiển thị sai.
 8. Ngân hàng câu hỏi chưa có tạo đề theo ma trận, trộn đề, chấm điểm.
+9. OCR ngoại tuyến chỉ có tiếng Việt và tiếng Anh; chữ viết tay/công thức cần AI. Bộ cài tăng ~7 MB vì lõi Tesseract + dữ liệu ngôn ngữ.
+10. Mở tệp bằng ứng dụng mặc định và chọn tệp qua hộp thoại hệ điều hành chưa kiểm thử tự động (E2E thay hộp thoại bằng đường dẫn cố định).
 
-## Việc tiếp theo (Giai đoạn 3 – Học liệu)
-1. Thư viện học liệu cục bộ: nhập tệp (PDF/DOCX/PPTX/ảnh/video), gắn thẻ môn/lớp/chủ đề, tìm kiếm toàn văn (FTS trong SQLite).
-2. Công cụ Toán học: soạn LaTeX có xem trước KaTeX, chuyển LaTeX → MathML (MathML → OMML ở Giai đoạn 4).
-3. Quét ảnh/OCR: dùng mô hình vision qua AI Gateway (cần API key) — phân biệt dữ liệu quan sát được và dữ liệu suy luận, không tự thêm số đo.
+## Việc tiếp theo (Giai đoạn 4 – Tài liệu)
+1. `packages/document-export`: xuất giáo án, đề kiểm tra (kèm đáp án) ra DOCX với công thức **OMML chỉnh sửa được** (LaTeX → MathML → OMML), PPTX, PDF.
+2. Tạo đề theo ma trận/bảng đặc tả từ ngân hàng câu hỏi, nhiều mã đề, trộn câu/phương án, phiếu đáp án.
+3. Thiết kế bài trình chiếu + chế độ trình chiếu trong ứng dụng.

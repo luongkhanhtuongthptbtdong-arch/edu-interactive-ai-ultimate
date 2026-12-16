@@ -8,6 +8,14 @@ export interface GenerateRequest {
   temperature?: number;
   maxOutputTokens?: number;
   model: string;
+  /** Ảnh đính kèm (mô hình phải hỗ trợ thị giác). */
+  images?: AiImage[];
+}
+
+export interface AiImage {
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
+  /** Dữ liệu ảnh mã hóa base64 (không có tiền tố data:). */
+  base64: string;
 }
 
 export interface GenerateResult {

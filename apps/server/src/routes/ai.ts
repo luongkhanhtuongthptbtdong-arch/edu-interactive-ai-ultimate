@@ -1,7 +1,7 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { lessonPlanInputSchema, questionGenInputSchema, type ProviderId } from '@edu/ai-engine';
+import { imageProblemInputSchema, lessonPlanInputSchema, questionGenInputSchema, type ProviderId } from '@edu/ai-engine';
 import { withTransaction } from '@edu/database';
 import { ah, badRequest, parse } from '../lib/errors.js';
 import { audit } from '../lib/audit.js';
@@ -51,6 +51,14 @@ export function aiRouter(ctx: AppContext, ai: AiService) {
     keyGenerator: (req) => req.user!.id,
     message: { error: { code: 'rate_limited', message: 'Gửi yêu cầu AI quá nhanh. Vui lòng đợi một chút.' } },
   });
+  // Ảnh lớn: chỉ phân tích thân yêu cầu sau khi đã xác thực + kiểm tra bản quyền (app.ts bỏ qua parser 1 MB cho đường dẫn này).
+  r.post(
+    '/image-problem',
+    requireActiveLicense(ctx),
+    limiter,
+    express.json({ limit: '12mb' }),
+    ah(async (req, res) => res.json(await ai.imageProblem(req.user!.id, parse(imageProblemInputSchema, req.body)))),
+  );
   r.get('/status', ah(async (_req, res) => res.json(await ai.publicStatus())));
   r.post(
     '/lesson-plan',

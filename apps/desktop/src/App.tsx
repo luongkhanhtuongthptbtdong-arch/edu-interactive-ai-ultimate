@@ -13,6 +13,9 @@ import { PlannedModulePage } from './pages/PlannedModulePage';
 import { AiSettingsPage } from './pages/AiSettingsPage';
 import { LessonAiPage } from './pages/LessonAiPage';
 import { QuestionBankPage } from './pages/QuestionBankPage';
+import { LibraryPage } from './pages/LibraryPage';
+import { MathToolsPage } from './pages/MathToolsPage';
+import { ScanPage } from './pages/ScanPage';
 
 export function App() {
   const [ready, setReady] = useState(false);
@@ -99,6 +102,9 @@ export function App() {
           <Route path="/ai-settings" element={<AiSettingsPage />} />
           <Route path="/lesson-ai" element={<LessonAiPage />} />
           <Route path="/question-bank" element={<QuestionBankPage />} />
+          <Route path="/library" element={<LibraryPage />} />
+          <Route path="/math" element={<MathToolsPage />} />
+          <Route path="/scan" element={<ScanPage />} />
           {MODULES.filter((m) => !IMPLEMENTED.has(m.id)).map((m) => (
             <Route key={m.id} path={m.path} element={<PlannedModulePage moduleId={m.id} />} />
           ))}

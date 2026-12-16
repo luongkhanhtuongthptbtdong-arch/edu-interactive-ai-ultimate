@@ -36,3 +36,12 @@ if font:
 c.drawString(72, 760, "Trang 2: Bài tập vận dụng")
 c.save()
 print("fixtures ->", out)
+
+# Ảnh chụp đề bài (PNG) cho kiểm thử OCR ngoại tuyến
+from PIL import Image, ImageDraw, ImageFont
+img = Image.new("RGB", (1400, 360), "white")
+dr = ImageDraw.Draw(img)
+fnt = ImageFont.truetype(font or "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 44)
+for i, line in enumerate(["Bài 1. Cho tam giác ABC vuông tại A,", "biết AB = 6 cm và AC = 8 cm.", "Tính độ dài cạnh BC."]):
+    dr.text((40, 40 + i * 100), line, fill="black", font=fnt)
+img.save(out / "problem.png")

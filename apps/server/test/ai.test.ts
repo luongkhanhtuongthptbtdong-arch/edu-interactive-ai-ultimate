@@ -19,6 +19,17 @@ const questions = {
     { type: 'mcq', level: 'thong_hieu', stem: '$3 \\cdot 3=?$', options: ['6', '8', '9', '12'], answerIndex: 0, explanation: 'sai cố ý' },
   ],
 };
+const imageResult = {
+  transcription: 'Cho tam giác ABC vuông tại A, AB = 6 cm, AC = 8 cm. Tính BC.',
+  figure: { present: false, description: '' },
+  givens: [{ name: 'AB', value: '6', unit: 'cm', source: 'text' }, { name: 'AC', value: '8', unit: 'cm', source: 'text' }],
+  inferred: [],
+  unreadable: [],
+  problem: 'Cho tam giác $ABC$ vuông tại $A$, $AB=6$ cm, $AC=8$ cm, góc $B = 37^\\circ$. Tính $BC$.',
+  solution: { steps: ['$BC=\\sqrt{36+64}=10$'], answer: '10 cm' },
+  confidence: 'high',
+};
+let lastImageBody: { messages: { content: { image_url: { url: string } }[] }[] } | null = null;
 const verify = { results: [{ index: 0, answer: 1, confident: true, note: '' }, { index: 1, answer: 2, confident: true, note: '3·3=9' }] };
 
 /** Máy chủ OpenAI/Gemini giả lập theo đặc tả công khai; điều khiển kịch bản qua biến `script`. */
@@ -33,7 +44,8 @@ const fakeAi = (async (input: string | URL | Request, init?: RequestInit) => {
   }
   const body = JSON.parse(String(init?.body ?? '{}'));
   const system: string = body.messages?.[0]?.content ?? body.systemInstruction?.parts?.[0]?.text ?? '';
-  const content = system.includes('TỰ GIẢI') ? verify : system.includes('kế hoạch bài dạy') ? plan : questions;
+  if (system.includes('đọc ảnh chụp')) lastImageBody = body;
+  const content = system.includes('đọc ảnh chụp') ? imageResult : system.includes('TỰ GIẢI') ? verify : system.includes('kế hoạch bài dạy') ? plan : questions;
   if (url.includes('openai')) {
     if (script.openai === 'quota') return reply(429, { error: { message: 'You exceeded your current quota' } });
     if (script.openai === 'badjson-once' && !badJsonServed) {
@@ -134,6 +146,31 @@ describe('AI gateway (máy chủ)', () => {
     const errs = r.body.issues.filter((i: { index: number; severity: string }) => i.index === 1 && i.severity === 'error');
     expect(errs[0].message).toMatch(/chọn phương án C nhưng đáp án là A/);
     expect(r.body.issues.some((i: { index: number }) => i.index === 0)).toBe(false);
+  });
+
+  it('ảnh → bài toán: gửi ảnh tới AI, phát hiện số liệu bịa, chỉ giải khi được yêu cầu', async () => {
+    const png = Buffer.alloc(3000, 1).toString('base64');
+    const r = await t.api.post('/api/ai/image-problem').set(auth(teacher.accessToken)).send({ image: { mimeType: 'image/png', base64: png }, ocrText: 'AB = 6 cm, AC = 8 cm' });
+    expect(r.status).toBe(200);
+    expect(lastImageBody!.messages[1]!.content[1]!.image_url.url).toBe(`data:image/png;base64,${png}`);
+    expect(r.body.result.solution).toBeNull();
+    expect(r.body.issues.some((i: { severity: string; message: string }) => i.severity === 'error' && i.message.includes('37'))).toBe(true);
+    const solved = await t.api.post('/api/ai/image-problem').set(auth(teacher.accessToken)).send({ image: { mimeType: 'image/png', base64: png }, task: 'solve' });
+    expect(solved.body.result.solution.answer).toBe('10 cm');
+    const usage = await t.db.query("SELECT count(*)::int AS n FROM ai_usage WHERE feature = 'image_problem' AND success");
+    expect(usage.rows[0].n).toBe(2);
+  });
+
+  it('ảnh: chưa đăng nhập bị chặn trước khi đọc thân lớn; ảnh > 12 MB bị từ chối; loại ảnh sai bị từ chối', async () => {
+    const big = 'A'.repeat(13 * 1024 * 1024);
+    const anon = await t.api.post('/api/ai/image-problem').send({ image: { mimeType: 'image/png', base64: big } });
+    expect(anon.status).toBe(401);
+    const tooBig = await t.api.post('/api/ai/image-problem').set(auth(teacher.accessToken)).send({ image: { mimeType: 'image/png', base64: big } });
+    expect(tooBig.status).toBe(413);
+    const gif = await t.api.post('/api/ai/image-problem').set(auth(teacher.accessToken)).send({ image: { mimeType: 'image/gif', base64: 'R0lGOD'.padEnd(200, 'A') } });
+    expect(gif.status).toBe(400);
+    const otherRoute = await t.api.post('/api/ai/questions').set(auth(teacher.accessToken)).send({ sourceText: 'x'.repeat(1_100_000) });
+    expect(otherRoute.status).toBe(413);
   });
 
   it('chuyển sang Gemini khi OpenAI hết hạn mức', async () => {

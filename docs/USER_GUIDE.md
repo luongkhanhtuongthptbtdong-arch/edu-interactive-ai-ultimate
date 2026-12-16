@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng (Giai đoạn 1–2)
+# Hướng dẫn sử dụng (Giai đoạn 1–3)
 
 ## Giáo viên
 1. **Mở ứng dụng** → nếu cần, bấm "Máy chủ: … (thay đổi)" để nhập địa chỉ máy chủ do chủ sở hữu cung cấp → "Lưu & kiểm tra".
@@ -35,3 +35,27 @@
 
 ### Cài đặt AI (chủ sở hữu)
 Nhập/kiểm tra/lưu/xóa key từng nhà cung cấp (chỉ hiện 4 ký tự cuối); chọn nhà cung cấp chính và dự phòng, mô hình, nhiệt độ, số token tối đa, hạn mức yêu cầu/ngày/giáo viên, ngân sách tháng; đơn giá theo mô hình (`model=giá vào/giá ra` USD/1 triệu token) để ước tính chi phí; xem nhật ký sử dụng theo người dùng/tính năng.
+
+## Học liệu và công cụ (Giai đoạn 3) — dùng được khi ngoại tuyến (trừ "Đọc đề bằng AI")
+
+### Thư viện học liệu
+- **Thêm học liệu**: chọn một hoặc nhiều tệp (PDF, DOCX, PPTX, TXT, ảnh PNG/JPEG, video, âm thanh…; tối đa 500 MB/tệp). Ứng dụng **sao chép** tệp vào thư mục riêng, tệp gốc giữ nguyên. Tệp trùng nội dung bị bỏ qua. Tệp chạy được (.exe, .js…) không được nhận.
+- Chữ trong PDF/DOCX/PPTX/TXT được đọc tự động để **tìm kiếm theo nội dung**; gõ không dấu vẫn tìm được ("tam giac vuong").
+- Mỗi học liệu: Mở (bằng phần mềm mặc định), Quét (ảnh), xem/sửa nội dung chữ, sửa thông tin (môn, lớp, chủ đề, thẻ), mở thư mục, lưu bản sao, xóa.
+- Ở **Soạn bài giảng AI**, chọn "Từ thư viện học liệu" để dùng tài liệu có sẵn làm nguồn.
+
+### Quét ảnh và nhận dạng văn bản
+1. "Chọn ảnh" (PNG/JPEG ≤ 30 MB) hoặc "Từ thư viện" (hoặc nút "Quét" ở Thư viện).
+2. **Nhận dạng chữ (OCR)** — chạy hoàn toàn trên máy, tiếng Việt/Anh. Kết quả có độ tin cậy; sửa trực tiếp trong ô văn bản, rồi Sao chép / Lưu .txt / Lưu vào thư viện. OCR tốt với chữ in rõ; chữ viết tay, công thức (phân số, căn, mũ) và hình vẽ thường sai.
+3. **Đọc đề bằng AI** (cần Internet + AI đã cấu hình): chọn "Chỉ chép & chuẩn hóa đề" hoặc "Chép đề và giải từng bước". Kết quả tách riêng:
+   - *Dữ kiện quan sát được* (ghi rõ lấy từ chữ đề hay trên hình),
+   - *Suy luận* (điều AI suy ra, kèm căn cứ),
+   - *Không đọc rõ*.
+   Ứng dụng tự kiểm tra: số liệu nào trong đề chuẩn hóa **không có trong ảnh** sẽ bị báo lỗi đỏ (AI có thể đã tự thêm) — hãy sửa trước khi dùng.
+4. "Đưa vào ngân hàng câu hỏi": mở trình soạn câu hỏi với đề và đáp án (nếu có) để giáo viên sửa rồi lưu.
+- Ảnh gửi cho AI được thu nhỏ (≤ 2048 px); máy chủ không lưu ảnh. Không dùng ảnh có thông tin cá nhân học sinh.
+
+### Công cụ Toán học
+- **Soạn công thức**: gõ LaTeX hoặc bấm bảng ký hiệu; xem trước ngay; có thể gõ biểu thức thường (vd `(x^2-1)/(2x+3)`) rồi bấm "Dùng" để chuyển sang LaTeX. Sao chép LaTeX (dùng trong giáo án/câu hỏi với `$...$`) hoặc MathML.
+- **Đồ thị hàm số**: tối đa 4 hàm (`sin(x)`, `2x^2-1`, `1/(x-1)`, `sqrt(x)`, `|x|`, `log(2, x)`…; lượng giác theo radian; số thập phân dùng dấu chấm). Hiển thị nghiệm, cực trị, giao điểm (giá trị gần đúng), bảng giá trị; xuất SVG/PNG để chèn vào tài liệu.
+- **Giải phương trình**: bậc hai (hiển thị Δ hoặc Δ' khi b chẵn, nghiệm rút gọn căn) và hệ 2–3 ẩn; nhập số nguyên, thập phân hoặc phân số (`-1/3`); kết quả chính xác + các bước, sao chép được dạng LaTeX.

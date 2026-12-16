@@ -57,7 +57,7 @@ export async function extractDocument(path: string): Promise<ExtractedDoc> {
     pages = r.totalPages;
     text = (r.text as string[]).map((t, i) => `--- Trang ${i + 1} ---\n${t}`).join('\n\n');
     if (text.replace(/--- Trang \d+ ---/g, '').trim().length < 20 * (pages || 1))
-      warning = 'PDF gần như không có lớp chữ (có thể là bản scan). Cần OCR — chức năng Quét ảnh (Giai đoạn 3).';
+      warning = 'PDF gần như không có lớp chữ (có thể là bản scan). Hãy chụp/xuất trang thành ảnh và dùng chức năng Quét ảnh để nhận dạng chữ.';
   } else if (ext === '.docx') {
     kind = 'docx';
     const r = await mammoth.extractRawText({ buffer: buf });
@@ -69,7 +69,7 @@ export async function extractDocument(path: string): Promise<ExtractedDoc> {
     kind = 'txt';
     text = buf.toString('utf8');
   } else {
-    throw new Error('Định dạng chưa hỗ trợ. Hỗ trợ: PDF, DOCX, PPTX, TXT. (Ảnh: dùng chức năng Quét ảnh ở Giai đoạn 3.)');
+    throw new Error('Định dạng chưa hỗ trợ. Hỗ trợ: PDF, DOCX, PPTX, TXT. Với ảnh, dùng chức năng Quét ảnh.');
   }
   text = text.normalize('NFC').replace(/\r/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const truncated = text.length > MAX_SOURCE_CHARS;

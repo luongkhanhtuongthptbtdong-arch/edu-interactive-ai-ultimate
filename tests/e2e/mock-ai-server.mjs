@@ -28,6 +28,17 @@ const questions = {
     { type: 'true_false', level: 'van_dung', stem: 'Cho phương trình $x^2-5x+6=0$.', statements: [{ text: 'Có hai nghiệm phân biệt', correct: true }, { text: 'Tổng hai nghiệm bằng 5', correct: true }, { text: 'Tích hai nghiệm bằng $-6$', correct: false }, { text: 'Nghiệm lớn là 3', correct: true }], explanation: '$x_1=2, x_2=3$.' },
   ],
 };
+// Đọc ảnh: cố ý thêm số "37" không có trong ảnh để kiểm thử bước phát hiện số liệu bịa.
+const imageProblem = (solve) => ({
+  transcription: 'Bài 1. Cho tam giác ABC vuông tại A, biết AB = 6 cm và AC = 8 cm. Tính độ dài cạnh BC.',
+  figure: { present: false, description: '' },
+  givens: [{ name: 'AB', value: '6', unit: 'cm', source: 'text' }, { name: 'AC', value: '8', unit: 'cm', source: 'text' }],
+  inferred: [{ statement: '$BC$ là cạnh huyền', basis: 'tam giác vuông tại $A$' }],
+  unreadable: [],
+  problem: 'Cho tam giác $ABC$ vuông tại $A$ có $AB = 6$ cm, $AC = 8$ cm và $\\widehat{B} = 37^\\circ$. Tính $BC$.',
+  solution: solve ? { steps: ['Theo định lí Pythagore: $BC^2 = AB^2 + AC^2 = 36 + 64 = 100$', '$BC = 10$ cm'], answer: '$BC = 10$ cm' } : null,
+  confidence: 'high',
+});
 const verify = { results: [{ index: 0, answer: 1, confident: true, note: '' }, { index: 1, answer: 0, confident: true, note: '$\\Delta = 16-12 = 4$' }, { index: 2, answer: [true, true, false, true], confident: true, note: '' }] };
 
 http.createServer((req, res) => {
@@ -40,6 +51,13 @@ http.createServer((req, res) => {
     if (req.method === 'POST' && req.url === '/v1/chat/completions') {
       const j = JSON.parse(body || '{}');
       const sys = j.messages?.[0]?.content ?? '';
+      if (sys.includes('đọc ảnh chụp')) {
+        const parts = j.messages?.[1]?.content;
+        const hasImage = Array.isArray(parts) && parts.some((p) => p.type === 'image_url' && /^data:image\/(jpeg|png);base64,/.test(p.image_url?.url ?? ''));
+        if (!hasImage) return send(400, { error: { message: 'mock: thiếu ảnh' } });
+        const solve = String(parts[0]?.text ?? '').includes('GIẢI từng bước');
+        return send(200, { model: j.model, choices: [{ message: { content: JSON.stringify(imageProblem(solve)) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1500, completion_tokens: 600 } });
+      }
       const content = sys.includes('TỰ GIẢI') ? verify : sys.includes('kế hoạch bài dạy') ? plan : questions;
       return setTimeout(() => send(200, { model: j.model, choices: [{ message: { content: JSON.stringify(content) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1200, completion_tokens: 2400 } }), 300);
     }

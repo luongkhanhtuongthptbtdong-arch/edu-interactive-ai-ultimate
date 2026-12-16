@@ -16,7 +16,9 @@ packages/
   shared/             Schema (zod), kiểu dữ liệu, danh sách phân hệ
   license/            Sinh mã, ký/kiểm tra lease Ed25519 (dùng chung server + desktop)
   database/           Migration PostgreSQL, pool, transaction
-  ui, math-engine, ai-engine, document-export, scorm   (các giai đoạn sau)
+  ai-engine/          Gateway OpenAI/Gemini, schema giáo án/câu hỏi/ảnh → bài toán, kiểm tra nhất quán
+  math-engine/        Phân tích biểu thức, đồ thị, giải phương trình bằng phân số chính xác
+  ui, document-export, scorm   (các giai đoạn sau)
 docs/                 Tài liệu kiến trúc, triển khai, build, bản quyền, hướng dẫn sử dụng
 scripts/              Sinh cặp khóa ký bản quyền
 tests/e2e/            Kiểm thử E2E ứng dụng Electron thật
@@ -41,9 +43,11 @@ pnpm dev:desktop                       # mở ứng dụng Electron (Vite HMR)
 ```bash
 pnpm typecheck      # tsc cho mọi package
 pnpm lint           # ESLint
+pnpm build          # build server + desktop (kèm worker OCR + lõi WASM vào apps/desktop/ocr-dist)
 pnpm test           # Vitest: unit + tích hợp API trên PostgreSQL thật (CSDL test: TEST_DATABASE_URL)
-pnpm build          # build server + desktop
 pnpm test:e2e:desktop   # E2E Electron (cần server đang chạy + Super Admin; Linux dùng xvfb-run)
+pnpm test:e2e:ai        # E2E AI + pnpm test:e2e:phase3 — server chạy với OPENAI_BASE_URL=http://127.0.0.1:8799/v1
+                        #   và máy AI giả lập: node tests/e2e/mock-ai-server.mjs 8799 (CHỈ dùng kiểm thử)
 ```
 
 ## Tài liệu

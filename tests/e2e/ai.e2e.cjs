@@ -80,7 +80,7 @@ async function http(method, p, body, token) {
       await stubDialogs(path.join(ROOT, 'tests/fixtures/sample.docx'));
       await nav(/Soạn bài giảng AI/);
       await win.getByLabel('Bài / chủ đề').fill('Phương trình bậc hai một ẩn');
-      await win.getByRole('button', { name: /Chọn PDF \/ DOCX/ }).click();
+      await win.getByRole('button', { name: /Chọn tệp PDF \/ DOCX/ }).click();
       await win.getByText(/sample\.docx/).waitFor();
       await win.getByRole('button', { name: 'Soạn bằng AI' }).click();
       await win.getByText('Hoạt động 2.1 (Hình thành kiến thức)', { exact: false }).waitFor({ timeout: 20000 });

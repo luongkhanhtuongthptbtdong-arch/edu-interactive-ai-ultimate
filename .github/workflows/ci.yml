@@ -29,8 +29,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
-      - run: pnpm test
+      # build trước test: test OCR dùng worker + lõi WASM trong apps/desktop/ocr-dist
       - run: pnpm build
+      - run: pnpm test
 
   windows-installer:
     needs: test

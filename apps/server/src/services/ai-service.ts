@@ -3,7 +3,8 @@ import {
   AiError, AiGateway, GeminiProvider, OpenAiProvider, LESSON_PLAN_SYSTEM, QUESTION_SYSTEM, VERIFY_SYSTEM,
   checkQuestions, compareVerification, lessonPlanPrompt, lessonPlanSchema, parseWithSchema, questionListSchema, questionPrompt,
   verifyPrompt, verifyResultSchema, type AiProvider, type GenerateResult, type LessonPlanInput, type ProviderId, type QuestionGenInput,
-  type QuestionIssue,
+  type QuestionIssue, IMAGE_PROBLEM_SYSTEM, checkImageProblem, imageProblemPrompt, imageProblemSchema, type AiImage,
+  type ImageProblemInput,
 } from '@edu/ai-engine';
 import type { AppContext } from '../lib/context.js';
 import { HttpError } from '../lib/errors.js';
@@ -130,7 +131,7 @@ export class AiService {
   }
 
   /** Gọi AI có kiểm hạn mức, thử lại/chuyển nhà cung cấp và ghi nhật ký từng lần gọi. */
-  private async run(userId: string, feature: string, requestId: string, req: { system: string; prompt: string; json: boolean; temperature?: number }) {
+  private async run(userId: string, feature: string, requestId: string, req: { system: string; prompt: string; json: boolean; temperature?: number; images?: AiImage[] }) {
     const s = await this.settings();
     if (!s.enabled) throw new HttpError(503, 'ai_disabled', 'Chủ sở hữu đã tạm tắt chức năng AI.');
     const primary = await this.provider(s.primary_provider);
@@ -163,8 +164,17 @@ export class AiService {
   }
 
   /** Sinh JSON theo schema; nếu sai cấu trúc thì yêu cầu mô hình sửa một lần. */
-  private async runJson<T>(userId: string, feature: string, requestId: string, system: string, prompt: string, parse: (t: string) => T, temperature?: number) {
-    const first = await this.run(userId, feature, requestId, { system, prompt, json: true, temperature });
+  private async runJson<T>(
+    userId: string,
+    feature: string,
+    requestId: string,
+    system: string,
+    prompt: string,
+    parse: (t: string) => T,
+    temperature?: number,
+    images?: AiImage[],
+  ) {
+    const first = await this.run(userId, feature, requestId, { system, prompt, json: true, temperature, images });
     try {
       return { data: parse(first.text), result: first };
     } catch (e) {
@@ -173,6 +183,7 @@ export class AiService {
         system,
         json: true,
         prompt: `${prompt}\n\nLần trả lời trước KHÔNG hợp lệ (${e.message}). Hãy trả lại đầy đủ, đúng cấu trúc JSON yêu cầu.`,
+        images,
       });
       return { data: parse(repair.text), result: repair };
     }
@@ -206,6 +217,27 @@ export class AiService {
         }
       }
       return { requestId, questions: data.questions, issues, verification, meta: meta(result) };
+    } catch (e) {
+      throw toHttp(e);
+    }
+  }
+
+  /** Ảnh → bài toán (AI thị giác). Ảnh không được lưu trên máy chủ; chỉ ghi nhật ký token/chi phí. */
+  async imageProblem(userId: string, input: ImageProblemInput) {
+    const requestId = randomUUID();
+    try {
+      const { data, result } = await this.runJson(
+        userId,
+        'image_problem',
+        requestId,
+        IMAGE_PROBLEM_SYSTEM,
+        imageProblemPrompt(input),
+        (t) => parseWithSchema(t, imageProblemSchema),
+        0.1,
+        [input.image],
+      );
+      if (input.task === 'transcribe') data.solution = null;
+      return { requestId, result: data, issues: checkImageProblem(data, input.ocrText), meta: meta(result) };
     } catch (e) {
       throw toHttp(e);
     }

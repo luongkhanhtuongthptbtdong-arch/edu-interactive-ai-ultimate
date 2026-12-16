@@ -28,7 +28,45 @@ export interface BankItem<Q = import('@edu/ai-engine').Question> {
   id: string; subject: string; grade: number; chapter: string; lesson: string; tags: string; source: string; createdAt: string; updatedAt: string; question: Q;
 }
 
+export type LibraryKind = 'document' | 'image' | 'video' | 'audio' | 'other';
+export interface LibraryItem {
+  id: string; title: string; kind: LibraryKind; subject: string; grade: number | null; topic: string; tags: string; note: string;
+  fileName: string; size: number; textSource: 'none' | 'extract' | 'ocr' | 'manual'; textChars: number; textInfo: string; snippet?: string;
+  createdAt: string; updatedAt: string;
+}
+export interface LibraryMeta { title: string; subject: string; grade: number | null; topic: string; tags: string; note: string }
+export interface WorkImage { imageId: string; fileName: string; width: number; height: number; libraryId: string | null; preview: string }
+export interface OcrResult { text: string; confidence: number; langs: string[]; ms: number; lowConfidenceWords: number }
+export interface ImageProblemResponse {
+  requestId: string;
+  result: import('@edu/ai-engine').ImageProblem;
+  issues: import('@edu/ai-engine').ImageProblemIssue[];
+  meta: { provider: string; model: string; inputTokens: number; outputTokens: number; latencyMs: number };
+}
+
 export interface EduBridge {
+  library: {
+    list(filter?: { q?: string; kind?: LibraryKind; subject?: string; grade?: number }): Promise<Local<LibraryItem[]>>;
+    facets(): Promise<Local<{ subjects: string[]; count: number }>>;
+    get(id: string): Promise<Local<LibraryItem & { text: string }>>;
+    importFiles(meta?: Partial<LibraryMeta>): Promise<Local<{ added: LibraryItem[]; skipped: { fileName: string; reason: string }[] } | null>>;
+    update(id: string, meta: LibraryMeta): Promise<Local<LibraryItem>>;
+    setText(id: string, text: string): Promise<Local<LibraryItem>>;
+    delete(id: string): Promise<Local<void>>;
+    open(id: string): Promise<Local<boolean>>;
+    reveal(id: string): Promise<Local<void>>;
+    saveCopy(id: string): Promise<Local<string | null>>;
+    asSource(id: string): Promise<Local<ExtractedDoc>>;
+  };
+  scan: {
+    ocrStatus(): Promise<{ ok: boolean; reason?: string; langs: string[] }>;
+    pickImage(): Promise<Local<WorkImage | null>>;
+    imageFromLibrary(id: string): Promise<Local<WorkImage>>;
+    recognize(imageId: string, langs: string[]): Promise<Local<OcrResult>>;
+    imageProblem(imageId: string, opts: { task: 'transcribe' | 'solve'; subject?: string; grade?: number; ocrText?: string; instructions?: string }): Promise<Local<ImageProblemResponse>>;
+    saveToLibrary(imageId: string, text: string, meta?: Partial<LibraryMeta>): Promise<Local<LibraryItem>>;
+  };
+  saveExport(kind: 'svg' | 'png' | 'txt', name: string, data: string): Promise<Local<string | null>>;
   pickAndExtractDocument(): Promise<Local<ExtractedDoc | null>>;
   lessons: {
     list(): Promise<Local<{ id: string; title: string; subject: string; grade: number; topic: string; updated_at: string }[]>>;

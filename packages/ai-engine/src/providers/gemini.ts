@@ -35,7 +35,12 @@ export class GeminiProvider implements AiProvider {
     if (req.json) generationConfig.responseMimeType = 'application/json';
     const body = {
       systemInstruction: { parts: [{ text: req.system }] },
-      contents: [{ role: 'user', parts: [{ text: req.prompt }] }],
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: req.prompt }, ...(req.images ?? []).map((im) => ({ inlineData: { mimeType: im.mimeType, data: im.base64 } }))],
+        },
+      ],
       generationConfig,
     };
     const model = req.model.replace(/^models\//, '');

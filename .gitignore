@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-electron/
 release/
+ocr-dist/
 out/
 coverage/
 *.log

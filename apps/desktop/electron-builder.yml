@@ -15,6 +15,9 @@ extraResources:
     to: license-public-keys.pem
   - from: ../../node_modules/.pnpm/node_modules/sql.js/dist/sql-wasm.wasm
     to: sql-wasm.wasm
+  # OCR ngoại tuyến: worker + lõi Tesseract WASM + dữ liệu tiếng Việt/Anh (ngoài asar để worker_threads nạp được)
+  - from: ocr-dist
+    to: ocr
 asar: true
 npmRebuild: false
 win:
