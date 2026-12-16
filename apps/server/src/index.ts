@@ -7,6 +7,7 @@ import { loadConfig } from './config.js';
 import { createApp } from './app.js';
 import { TokenService } from './lib/tokens.js';
 import { logger } from './lib/logger.js';
+import { SecretBox } from './lib/secret-box.js';
 
 async function main() {
   const config = loadConfig();
@@ -14,7 +15,9 @@ async function main() {
   await migrate(db, undefined, (m) => logger.info(m));
   const signer = new LeaseSigner(config.licensePrivateKeyPem);
   const tokens = new TokenService(config.JWT_SECRET, config.ACCESS_TOKEN_TTL_MIN, config.REFRESH_TOKEN_TTL_DAYS);
-  const app = createApp({ config, db, tokens, signer, startedAt: new Date() });
+  const secretBox = config.AI_KEYS_ENCRYPTION_KEY ? new SecretBox(config.AI_KEYS_ENCRYPTION_KEY) : null;
+  if (!secretBox) logger.warn('AI_KEYS_ENCRYPTION_KEY chưa đặt: không thể lưu API key AI (chức năng AI sẽ báo chưa cấu hình).');
+  const app = createApp({ config, db, tokens, signer, startedAt: new Date(), secretBox });
 
   const server =
     config.TLS_CERT_FILE && config.TLS_KEY_FILE

@@ -19,7 +19,8 @@
     "dev:server": "pnpm --filter @edu/server run dev",
     "dev:desktop": "pnpm --filter @edu/desktop run dev",
     "test:e2e:desktop": "xvfb-run -a node tests/e2e/desktop.e2e.cjs",
-    "check": "pnpm typecheck && pnpm lint && pnpm test"
+    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "test:e2e:ai": "xvfb-run -a node tests/e2e/ai.e2e.cjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

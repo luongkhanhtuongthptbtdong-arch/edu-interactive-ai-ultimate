@@ -6,10 +6,11 @@ import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { hashPassword } from '../src/lib/password.js';
 import { TokenService } from '../src/lib/tokens.js';
+import { SecretBox } from '../src/lib/secret-box.js';
 
 export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://edu:edu_dev_pw@localhost:5432/edu_interactive_test';
 
-export async function setup(envOverrides: Record<string, string> = {}) {
+export async function setup(envOverrides: Record<string, string> = {}, opts: { aiFetch?: typeof fetch } = {}) {
   const kp = generateSigningKeyPair();
   const config = loadConfig({
     NODE_ENV: 'test',
@@ -22,7 +23,8 @@ export async function setup(envOverrides: Record<string, string> = {}) {
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db, undefined, () => undefined);
   const signer = new LeaseSigner(config.licensePrivateKeyPem);
-  const app = createApp({ config, db, tokens: new TokenService(config.JWT_SECRET, 15, 30), signer, startedAt: new Date() });
+  const secretBox = new SecretBox(Buffer.alloc(32, 7).toString('base64'));
+  const app = createApp({ config, db, tokens: new TokenService(config.JWT_SECRET, 15, 30), signer, startedAt: new Date(), secretBox, aiFetch: opts.aiFetch });
   const adminPassword = 'AdminPass12345';
   await db.query("INSERT INTO users (email, password_hash, full_name, role) VALUES ('owner@edu.test', $1, 'Owner', 'super_admin')", [await hashPassword(adminPassword)]);
   const api = request(app);

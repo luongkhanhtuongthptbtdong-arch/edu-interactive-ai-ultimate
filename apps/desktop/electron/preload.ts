@@ -23,6 +23,21 @@ contextBridge.exposeInMainWorld('edu', {
   getPref: (key: string) => ipcRenderer.invoke('prefs:get', key),
   setPref: (key: string, value: unknown) => ipcRenderer.invoke('prefs:set', key, value),
   openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url),
+  pickAndExtractDocument: () => ipcRenderer.invoke('docs:pickAndExtract'),
+  lessons: {
+    list: () => ipcRenderer.invoke('lessons:list'),
+    get: (id: string) => ipcRenderer.invoke('lessons:get', id),
+    save: (input: unknown) => ipcRenderer.invoke('lessons:save', input),
+    delete: (id: string) => ipcRenderer.invoke('lessons:delete', id),
+  },
+  questions: {
+    list: (filter?: unknown) => ipcRenderer.invoke('questions:list', filter),
+    facets: () => ipcRenderer.invoke('questions:facets'),
+    save: (items: unknown) => ipcRenderer.invoke('questions:save', items),
+    delete: (ids: string[]) => ipcRenderer.invoke('questions:delete', ids),
+    exportFile: (filter?: unknown) => ipcRenderer.invoke('questions:export', filter),
+    importFile: () => ipcRenderer.invoke('questions:import'),
+  },
   onSessionChanged: on('session:changed'),
   onLicenseChanged: on('license:changed'),
 });

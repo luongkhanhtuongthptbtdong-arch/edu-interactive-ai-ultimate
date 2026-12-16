@@ -1,11 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, shell, nativeTheme, Menu } from 'electron';
+import { readFile, writeFile } from 'node:fs/promises';
+import { app, BrowserWindow, dialog, ipcMain, shell, nativeTheme, Menu } from 'electron';
+import { ZodError } from 'zod';
 import { LocalDb } from './local-db.js';
 import { SecureStore } from './secure-store.js';
 import { ApiClient, validateServerUrl } from './api-client.js';
 import { getDeviceInfo } from './device.js';
 import { LicenseGuard } from './license-guard.js';
+import { ContentStore } from './content-store.js';
+import { extractDocument } from './doc-extract.js';
 
 const isDev = !app.isPackaged && !!process.env.VITE_DEV_SERVER_URL;
 const resourcesDir = app.isPackaged ? process.resourcesPath : join(__dirname, '..', 'resources');
@@ -98,6 +102,63 @@ async function bootstrap() {
     if (/^https:\/\//i.test(u)) return shell.openExternal(u).then(() => true);
     return false;
   });
+
+  // ---- Nội dung cục bộ (offline): giáo án, ngân hàng câu hỏi, đọc tài liệu ----
+  const store = new ContentStore(db);
+  const safe =
+    <A extends unknown[]>(fn: (...a: A) => unknown) =>
+    async (_e: Electron.IpcMainInvokeEvent, ...a: A) => {
+      try {
+        return { ok: true, data: await fn(...a) };
+      } catch (err) {
+        const message = err instanceof ZodError ? `Dữ liệu không hợp lệ: ${err.issues[0]?.path.join('.')} ${err.issues[0]?.message}` : (err as Error).message;
+        return { ok: false, error: { code: 'local_error', message } };
+      }
+    };
+  ipcMain.handle(
+    'docs:pickAndExtract',
+    safe(async () => {
+      const r = await dialog.showOpenDialog(win!, {
+        title: 'Chọn tài liệu nguồn',
+        properties: ['openFile'],
+        filters: [{ name: 'Tài liệu', extensions: ['pdf', 'docx', 'pptx', 'txt', 'md'] }],
+      });
+      if (r.canceled || !r.filePaths[0]) return null;
+      return extractDocument(r.filePaths[0]);
+    }),
+  );
+  ipcMain.handle('lessons:list', safe(() => store.listLessons()));
+  ipcMain.handle('lessons:get', safe((id: unknown) => store.getLesson(str(id, 64))));
+  ipcMain.handle('lessons:save', safe((input: unknown) => store.saveLesson(input)));
+  ipcMain.handle('lessons:delete', safe((id: unknown) => store.deleteLesson(str(id, 64))));
+  ipcMain.handle('questions:list', safe((filter: unknown) => store.listQuestions(filter)));
+  ipcMain.handle('questions:facets', safe(() => store.facets()));
+  ipcMain.handle('questions:save', safe((items: unknown) => store.saveQuestions(items)));
+  ipcMain.handle('questions:delete', safe((ids: unknown) => store.deleteQuestions(ids)));
+  ipcMain.handle(
+    'questions:export',
+    safe(async (filter: unknown) => {
+      const data = store.exportQuestions(filter);
+      const r = await dialog.showSaveDialog(win!, { title: 'Xuất ngân hàng câu hỏi', defaultPath: `ngan-hang-cau-hoi-${new Date().toISOString().slice(0, 10)}.json`, filters: [{ name: 'JSON', extensions: ['json'] }] });
+      if (r.canceled || !r.filePath) return null;
+      await writeFile(r.filePath, JSON.stringify(data, null, 2), 'utf8');
+      return { path: r.filePath, count: data.items.length };
+    }),
+  );
+  ipcMain.handle(
+    'questions:import',
+    safe(async () => {
+      const r = await dialog.showOpenDialog(win!, { title: 'Nhập ngân hàng câu hỏi', properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+      if (r.canceled || !r.filePaths[0]) return null;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(await readFile(r.filePaths[0], 'utf8'));
+      } catch {
+        throw new Error('File không phải JSON hợp lệ.');
+      }
+      return store.importQuestions(parsed);
+    }),
+  );
 
   const theme = db.get<string>('pref.theme');
   if (theme === 'dark' || theme === 'light' || theme === 'system') nativeTheme.themeSource = theme;

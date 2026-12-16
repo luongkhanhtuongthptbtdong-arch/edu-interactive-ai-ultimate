@@ -19,6 +19,12 @@ const envSchema = z.object({
   TRUST_PROXY: z.string().default('loopback'),
   LOGIN_MAX_FAILURES: z.coerce.number().int().min(3).max(50).default(5),
   LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+  /** 32 byte base64 để mã hóa API key AI trong CSDL. Thiếu => không thể lưu API key. */
+  AI_KEYS_ENCRYPTION_KEY: z.string().optional(),
+  /** Tùy chọn: endpoint tương thích (proxy doanh nghiệp, kiểm thử). */
+  OPENAI_BASE_URL: z.string().url().optional(),
+  GEMINI_BASE_URL: z.string().url().optional(),
+  AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(5000).max(600000).default(180000),
   TLS_CERT_FILE: z.string().optional(),
   TLS_KEY_FILE: z.string().optional(),
 });
@@ -26,7 +32,9 @@ const envSchema = z.object({
 export type AppConfig = z.infer<typeof envSchema> & { licensePrivateKeyPem: string; corsOrigins: string[] };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const parsed = envSchema.safeParse(env);
+  // Biến để trống trong .env (vd. `OPENAI_BASE_URL=`) được coi như chưa đặt.
+  const cleaned = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined && v.trim() !== ''));
+  const parsed = envSchema.safeParse(cleaned);
   if (!parsed.success) {
     const msg = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n');
     throw new Error(`Cấu hình môi trường không hợp lệ:\n${msg}`);

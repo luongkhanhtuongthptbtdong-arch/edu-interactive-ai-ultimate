@@ -20,7 +20,30 @@ export interface AppInfo {
   serverUrl: string;
 }
 
+export type Local<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string } };
+
+export interface ExtractedDoc { fileName: string; kind: string; text: string; chars: number; truncated: boolean; pages?: number; warning?: string }
+
+export interface BankItem<Q = import('@edu/ai-engine').Question> {
+  id: string; subject: string; grade: number; chapter: string; lesson: string; tags: string; source: string; createdAt: string; updatedAt: string; question: Q;
+}
+
 export interface EduBridge {
+  pickAndExtractDocument(): Promise<Local<ExtractedDoc | null>>;
+  lessons: {
+    list(): Promise<Local<{ id: string; title: string; subject: string; grade: number; topic: string; updated_at: string }[]>>;
+    get(id: string): Promise<Local<{ id: string; title: string; subject: string; grade: number; topic: string; content: import('@edu/ai-engine').LessonPlan; source: string | null } | null>>;
+    save(input: unknown): Promise<Local<string>>;
+    delete(id: string): Promise<Local<void>>;
+  };
+  questions: {
+    list(filter?: unknown): Promise<Local<BankItem[]>>;
+    facets(): Promise<Local<{ subjects: { subject: string; n: number }[]; chapters: { subject: string; grade: number; chapter: string }[]; total: number }>>;
+    save(items: unknown): Promise<Local<string[]>>;
+    delete(ids: string[]): Promise<Local<void>>;
+    exportFile(filter?: unknown): Promise<Local<{ path: string; count: number } | null>>;
+    importFile(): Promise<Local<{ imported: number; errors: { index: number; message: string }[] } | null>>;
+  };
   appInfo(): Promise<AppInfo>;
   setServerUrl(url: string): Promise<{ ok: boolean; url?: string; message?: string }>;
   serverHealth(): Promise<ApiResult<{ ok: boolean; version: string; db: boolean }>>;
@@ -50,6 +73,13 @@ export const edu = (): EduBridge => {
   if (!window.edu) throw new Error('Ứng dụng phải chạy trong EDU INTERACTIVE Desktop (thiếu preload).');
   return window.edu;
 };
+
+/** Gọi kho cục bộ, ném lỗi nếu thất bại. */
+export async function local<T>(p: Promise<Local<T>>): Promise<T> {
+  const r = await p;
+  if (!r.ok) throw new Error(r.error.message);
+  return r.data;
+}
 
 /** Gọi API, ném lỗi có thông điệp tiếng Việt nếu thất bại. */
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {

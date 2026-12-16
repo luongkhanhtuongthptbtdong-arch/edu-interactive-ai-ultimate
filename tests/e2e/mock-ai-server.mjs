@@ -1,0 +1,48 @@
+/**
+ * MÁY CHỦ AI GIẢ LẬP — CHỈ DÙNG KIỂM THỬ. Mô phỏng định dạng OpenAI Chat Completions / Models.
+ * Không dùng trong sản xuất. Chạy: node tests/e2e/mock-ai-server.mjs [port]
+ */
+import http from 'node:http';
+
+const port = Number(process.argv[2] ?? 8799);
+const plan = {
+  title: 'Phương trình bậc hai một ẩn',
+  objectives: { knowledge: ['Nhận biết phương trình $ax^2+bx+c=0$ với $a \\neq 0$'], competencies: ['Giải quyết vấn đề toán học'], qualities: ['Trách nhiệm'] },
+  materials: { teacher: ['Máy chiếu', 'Phiếu học tập'], students: ['SGK', 'Bảng nhóm'] },
+  activities: {
+    warmUp: { name: 'Trò chơi đoán số', objective: 'Tạo hứng thú', content: 'Tìm số $x$ biết $x^2 = 9$', product: 'Câu trả lời của HS', durationMinutes: 5, organization: [{ step: 'Chuyển giao nhiệm vụ', teacher: 'Nêu câu đố', students: 'Suy nghĩ' }] },
+    knowledge: [{ name: 'Công thức nghiệm', objective: 'Nắm công thức $\\Delta = b^2 - 4ac$', content: 'Xây dựng công thức nghiệm', product: 'Công thức $x = \\frac{-b \\pm \\sqrt{\\Delta}}{2a}$', durationMinutes: 20, organization: [{ step: 'Thực hiện nhiệm vụ', teacher: 'Hướng dẫn', students: 'Làm việc nhóm' }] }],
+    practice: { name: 'Luyện tập', objective: 'Vận dụng công thức', content: 'Giải $x^2-5x+6=0$', product: '$x=2; x=3$', durationMinutes: 10, organization: [{ step: 'Báo cáo, thảo luận', teacher: 'Gọi HS', students: 'Trình bày' }] },
+    application: { name: 'Vận dụng thực tế', objective: 'Liên hệ thực tế', content: 'Bài toán diện tích mảnh vườn', product: 'Bài giải', durationMinutes: 10, organization: [{ step: 'Kết luận, nhận định', teacher: 'Chốt kiến thức', students: 'Ghi bài' }] },
+  },
+  worksheet: [{ question: 'Tính $\\Delta$ của $x^2-4x+3=0$', answer: '$\\Delta = 4$' }],
+  differentiatedExercises: [{ level: 'co_ban', task: 'Giải $x^2-1=0$', answer: '$x=\\pm 1$' }],
+  assessment: [{ criterion: 'Giải đúng phương trình', method: 'Quan sát', tool: 'Phiếu học tập' }],
+  interactiveQuestions: [{ moment: 'Khởi động', question: 'Số nào bình phương bằng 9?', expected: '3 và -3' }],
+  assumptions: ['Lớp có máy chiếu'],
+};
+const questions = {
+  questions: [
+    { type: 'mcq', level: 'nhan_biet', stem: 'Phương trình nào là phương trình bậc hai một ẩn?', options: ['$2x+1=0$', '$x^2-3x+2=0$', '$\\frac{1}{x}=2$', '$x^3=1$'], answerIndex: 1, explanation: 'Có dạng $ax^2+bx+c=0$, $a=1 \\neq 0$.' },
+    { type: 'mcq', level: 'thong_hieu', stem: 'Biệt thức của $x^2-4x+3=0$ là', options: ['$\\Delta=4$', '$\\Delta=16$', '$\\Delta=-4$', '$\\Delta=28$'], answerIndex: 1, explanation: 'Cố ý sai để kiểm thử.' },
+    { type: 'true_false', level: 'van_dung', stem: 'Cho phương trình $x^2-5x+6=0$.', statements: [{ text: 'Có hai nghiệm phân biệt', correct: true }, { text: 'Tổng hai nghiệm bằng 5', correct: true }, { text: 'Tích hai nghiệm bằng $-6$', correct: false }, { text: 'Nghiệm lớn là 3', correct: true }], explanation: '$x_1=2, x_2=3$.' },
+  ],
+};
+const verify = { results: [{ index: 0, answer: 1, confident: true, note: '' }, { index: 1, answer: 0, confident: true, note: '$\\Delta = 16-12 = 4$' }, { index: 2, answer: [true, true, false, true], confident: true, note: '' }] };
+
+http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => (body += c));
+  req.on('end', () => {
+    const send = (s, o) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if (!/^Bearer sk-/.test(req.headers.authorization ?? '')) return send(401, { error: { message: 'Incorrect API key provided' } });
+    if (req.method === 'GET' && req.url.startsWith('/v1/models')) return send(200, { data: [{ id: 'gpt-4.1-mini' }, { id: 'gpt-5-mini' }] });
+    if (req.method === 'POST' && req.url === '/v1/chat/completions') {
+      const j = JSON.parse(body || '{}');
+      const sys = j.messages?.[0]?.content ?? '';
+      const content = sys.includes('TỰ GIẢI') ? verify : sys.includes('kế hoạch bài dạy') ? plan : questions;
+      return setTimeout(() => send(200, { model: j.model, choices: [{ message: { content: JSON.stringify(content) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1200, completion_tokens: 2400 } }), 300);
+    }
+    send(404, { error: { message: 'not found' } });
+  });
+}).listen(port, '127.0.0.1', () => console.log(`mock AI on :${port}`));

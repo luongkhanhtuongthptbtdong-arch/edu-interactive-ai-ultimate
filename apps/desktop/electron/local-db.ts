@@ -27,8 +27,21 @@ export class LocalDb {
   private migrate() {
     this.db.run(`CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')));
       CREATE TABLE IF NOT EXISTS local_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
-    const v = this.getMeta('schema_version');
-    if (!v) this.setMeta('schema_version', '1');
+    let v = Number(this.getMeta('schema_version') ?? '0');
+    if (v < 1) v = 1;
+    if (v < 2) {
+      // Giai đoạn 2: giáo án và ngân hàng câu hỏi lưu cục bộ (dùng được khi offline).
+      this.db.run(`CREATE TABLE IF NOT EXISTS lesson_plans (
+          id TEXT PRIMARY KEY, title TEXT NOT NULL, subject TEXT NOT NULL, grade INTEGER NOT NULL, topic TEXT NOT NULL,
+          content TEXT NOT NULL, source TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS questions (
+          id TEXT PRIMARY KEY, subject TEXT NOT NULL, grade INTEGER NOT NULL, chapter TEXT NOT NULL DEFAULT '', lesson TEXT NOT NULL DEFAULT '',
+          type TEXT NOT NULL, level TEXT NOT NULL, stem TEXT NOT NULL, data TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '',
+          source TEXT NOT NULL DEFAULT 'manual', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS questions_filter_idx ON questions (subject, grade, chapter, level, type);`);
+      v = 2;
+    }
+    this.setMeta('schema_version', String(v));
     this.flush();
   }
 
@@ -68,6 +81,31 @@ export class LocalDb {
 
   delete(key: string) {
     this.db.run('DELETE FROM kv WHERE key = ?', [key]);
+    this.flush();
+  }
+
+  all<T = Record<string, unknown>>(sql: string, params: (string | number | null)[] = []): T[] {
+    const st = this.db.prepare(sql);
+    try {
+      st.bind(params);
+      const rows: T[] = [];
+      while (st.step()) rows.push(st.getAsObject() as T);
+      return rows;
+    } finally {
+      st.free();
+    }
+  }
+
+  /** Thực thi trong transaction và ghi file một lần. */
+  tx(fn: (run: (sql: string, params?: (string | number | null)[]) => void) => void) {
+    this.db.run('BEGIN');
+    try {
+      fn((sql, params = []) => this.db.run(sql, params));
+      this.db.run('COMMIT');
+    } catch (e) {
+      this.db.run('ROLLBACK');
+      throw e;
+    }
     this.flush();
   }
 

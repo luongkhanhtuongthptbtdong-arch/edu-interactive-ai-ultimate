@@ -71,3 +71,10 @@ Sao lưu riêng, an toàn thư mục `secrets/` (mất khóa riêng ⇒ phải p
 SUPER_ADMIN_EMAIL=... SUPER_ADMIN_PASSWORD='MatKhauMoi2026' pnpm db:seed -- --reset-password
 ```
 (Thu hồi mọi phiên đăng nhập hiện có của Super Admin và ghi nhật ký kiểm toán.)
+
+## 9. Cấu hình AI (OpenAI / Gemini)
+1. Đặt `AI_KEYS_ENCRYPTION_KEY` (32 byte ngẫu nhiên) trong `.env`, khởi động lại server. **Sao lưu khóa này** cùng bản sao lưu CSDL — thiếu nó không giải mã được API key đã lưu.
+2. Lấy API key **trả phí theo API** từ nhà cung cấp (OpenAI Platform: https://platform.openai.com/api-keys; Google AI Studio: https://aistudio.google.com/apikey). Gói ChatGPT Plus/Gemini Advanced **không** cung cấp API key; phần mềm không thể và không tự lấy key từ tài khoản chat.
+3. Đăng nhập desktop bằng Super Admin → **Cài đặt AI** → nhập key → "Kiểm tra" (gọi API liệt kê mô hình) → "Lưu". Key được mã hóa AES-256-GCM, chỉ hiển thị 4 ký tự cuối, không ghi vào log; giáo viên/học sinh không bao giờ nhận được key.
+4. Chọn nhà cung cấp chính/dự phòng, mô hình, hạn mức yêu cầu/ngày/người, ngân sách tháng (USD) và đơn giá token (để ước tính chi phí — hãy cập nhật theo bảng giá hiện hành của nhà cung cấp).
+5. Theo dõi "Nhật ký sử dụng AI" (token, chi phí ước tính, lỗi) trong cùng trang.

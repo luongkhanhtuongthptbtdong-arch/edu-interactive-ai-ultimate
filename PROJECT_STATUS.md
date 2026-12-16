@@ -8,7 +8,7 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 | Giai đoạn | Trạng thái |
 |---|---|
 | 1 – Nền tảng | **Hoàn thành** (trừ bộ cài NSIS — xem dưới) |
-| 2 – AI | ⬜ Chưa làm |
+| 2 – AI | **Phần lõi hoàn thành** — đã kiểm thử với máy chủ AI giả lập; **chưa kiểm thử với OpenAI/Gemini thật** (không có API key). Tạo đề theo ma trận/trộn đề/chấm điểm chưa làm. |
 | 3 – Học liệu | ⬜ Chưa làm |
 | 4 – Tài liệu | ⬜ Chưa làm |
 | 5 – Lớp học tương tác | ⬜ Chưa làm |
@@ -43,12 +43,39 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 | **Bộ cài NSIS + Portable** | ⛔ | Cần Wine hoạt động hoặc máy Windows. Wine trong môi trường hiện tại crash. Đã có job CI `windows-installer` (chưa chạy). |
 | Kiểm tra cài đặt/gỡ cài đặt Windows | ⛔ | Cần máy Windows — checklist trong `docs/WINDOWS_BUILD.md` |
 
+## Giai đoạn 2 — chi tiết
+| Chức năng | Trạng thái | Bằng chứng |
+|---|---|---|
+| `packages/ai-engine`: provider OpenAI (Chat Completions, JSON mode) & Gemini (generateContent), timeout, phân loại lỗi (sai key, hết hạn mức, quá tải…) | ✅ với giả lập · ⛔ chưa gọi API thật | `packages/ai-engine/test` (15 test) dùng fetch giả; không có API key để thử thật |
+| AI Gateway: retry backoff + jitter cho lỗi tạm thời, chuyển nhà cung cấp dự phòng | ✅ | ai-engine.test.ts, ai.test.ts |
+| API key lưu mã hóa AES-256-GCM, chỉ hiện 4 ký tự cuối, không vào log/nhật ký, không trả cho giáo viên | ✅ | ai.test.ts (kiểm tra CSDL không chứa key thô, response không chứa key) |
+| Không có key / chưa đặt `AI_KEYS_ENCRYPTION_KEY` ⇒ báo rõ, không trả kết quả giả | ✅ | ai.test.ts + E2E bước 1 |
+| Super Admin: kiểm tra kết nối (liệt kê mô hình), lưu/xóa key, chọn mô hình, nhà cung cấp chính/dự phòng, nhiệt độ, token tối đa | ✅ (với giả lập) | ai.test.ts + E2E |
+| Hạn mức yêu cầu/ngày/người, ngân sách tháng (USD), đơn giá theo mô hình, nhật ký token & chi phí ước tính | ✅ | ai.test.ts (vượt hạn mức → 429), E2E bước 7 |
+| Chỉ giáo viên có bản quyền hợp lệ mới gọi được AI | ✅ | ai.test.ts |
+| Rate limit 10 yêu cầu/phút/người cho API AI | 🟡 | Đã lập trình (express-rate-limit), chưa có test riêng |
+| Soạn giáo án (CV 5512): mục tiêu, hoạt động, phiếu học tập, phân hóa, đánh giá, câu hỏi tương tác, mục "giả định của AI"; điều chỉnh bằng AI | ✅ (giả lập) | ai.test.ts, E2E bước 3 |
+| Đọc tài liệu nguồn PDF (có lớp chữ)/DOCX/PPTX/TXT ngay trên máy | ✅ | `apps/desktop/test/doc-extract.test.ts` với file mẫu thật trong `tests/fixtures` |
+| PDF scan/ảnh làm nguồn | ⬜ | Cần OCR (Giai đoạn 3) |
+| Sinh câu hỏi 6 dạng × 4 mức độ, có schema zod chặt + sửa JSON hỏng 1 lần | ✅ (giả lập) | ai-engine.test.ts, ai.test.ts |
+| Kiểm tra nhất quán tự động + lượt AI thứ hai tự giải để đối chiếu đáp án; câu lỗi bị bỏ chọn | ✅ | E2E bước 4: mock cố tình trả 1 câu sai đáp án → bị phát hiện, không lưu |
+| Ngân hàng câu hỏi cục bộ (SQLite): thêm/sửa/xóa, lọc, KaTeX, xuất/nhập JSON có báo lỗi từng câu | ✅ | content-store.test.ts, E2E bước 5–6 |
+| Giáo án lưu cục bộ, mở lại khi ngoại tuyến | ✅ | E2E bước 3 |
+| Tạo đề theo ma trận/bảng đặc tả, nhiều mã đề, trộn câu/phương án, chấm tự động, chấm tự luận | ⬜ | Chưa làm — dự kiến làm cùng Giai đoạn 4 (xuất đề Word) |
+| Đầu vào hình ảnh cho AI | ⬜ | Giai đoạn 3 (OCR/vision) |
+| Đồng bộ ngân hàng câu hỏi lên máy chủ | ⬜ | Hiện chỉ lưu cục bộ + xuất/nhập JSON |
+
+**Điều kiện để AI chạy thật:** đặt `AI_KEYS_ENCRYPTION_KEY` trên máy chủ và Super Admin nhập API key trả phí (OpenAI Platform hoặc Google AI Studio) — xem `docs/DEPLOYMENT.md` §9. Tài khoản ChatGPT/Gemini thông thường không có API key. Chất lượng nội dung với mô hình thật **chưa được đánh giá**; đơn giá mặc định trong cài đặt cần chủ sở hữu cập nhật theo bảng giá hiện hành.
+
 ## Lệnh tái hiện kiểm thử
 ```bash
-pnpm typecheck && pnpm lint && pnpm test        # 37 test (9 license + 10 auth + 8 license API + ...)
+pnpm typecheck && pnpm lint && pnpm test        # 61 test / 8 file (cần PostgreSQL, xem README)
 pnpm build
 # E2E (cần server chạy ở :8787 và Super Admin owner@edu.local / OwnerPass2026 hoặc biến E2E_ADMIN_*):
-pnpm test:e2e:desktop
+pnpm test:e2e:desktop                            # Giai đoạn 1: 12 bước
+# Giai đoạn 2: server phải chạy với OPENAI_BASE_URL=http://127.0.0.1:8799/v1 và mock:
+node tests/e2e/mock-ai-server.mjs 8799 &
+pnpm test:e2e:ai                                 # 7 bước
 ```
 
 ## File chính đã tạo
@@ -59,6 +86,7 @@ pnpm test:e2e:desktop
 - `apps/desktop/electron/{main,preload,api-client,license-guard,local-db,secure-store,device}.ts`
 - `apps/desktop/src/{App,main}.tsx`, `pages/*`, `pages/admin/*`, `components/*`
 - `tests/e2e/desktop.e2e.cjs`, `.github/workflows/ci.yml`, `docs/*`
+- Giai đoạn 2: `packages/ai-engine/src/*`, `packages/database/migrations/002_ai.sql`, `apps/server/src/{services/ai-service,routes/ai,lib/secret-box,middleware/license}.ts`, `apps/desktop/electron/{doc-extract,content-store}.ts`, `apps/desktop/src/pages/{AiSettingsPage,LessonAiPage,QuestionBankPage}.tsx`, `apps/desktop/src/components/{MathText,LessonPlanView,QuestionView,QuestionEditor,SourceDocPicker}.tsx`, `tests/e2e/{ai.e2e.cjs,mock-ai-server.mjs}` (mock CHỈ dùng kiểm thử)
 
 ## Lỗi/hạn chế còn tồn tại
 1. Bộ cài NSIS/Portable chưa được tạo (xem trên).
@@ -68,9 +96,10 @@ pnpm test:e2e:desktop
 5. Khóa ký trong repo (`apps/desktop/resources/license-public-keys.pem`) là khóa **phát triển**; môi trường sản xuất phải tự sinh khóa và build lại desktop.
 6. Chính sách lưu trữ/xóa dữ liệu học sinh: chưa áp dụng vì chưa có dữ liệu học sinh (Giai đoạn 5).
 
-## Việc tiếp theo (Giai đoạn 2 – AI)
-1. `packages/ai-engine`: provider OpenAI (Responses/Chat Completions) và Gemini (generateContent), retry có backoff, timeout, chuyển nhà cung cấp dự phòng.
-2. Bảng `ai_provider_configs` (API key mã hóa AES-256-GCM bằng khóa môi trường), `ai_usage` (token, chi phí ước tính), hạn mức theo ngày/tháng/người dùng.
-3. API Super Admin: cấu hình key, kiểm tra kết nối, chọn mô hình, hạn mức; API giáo viên: soạn giáo án, sinh câu hỏi (JSON có schema + bước kiểm tra nhất quán).
-4. Đọc tài liệu: trích văn bản PDF/DOCX/PPTX phía máy chủ làm ngữ cảnh.
-5. Desktop: trang "Cài đặt AI" (chủ sở hữu), "Soạn bài giảng AI", "Ngân hàng câu hỏi" (lưu SQLite cục bộ, dùng offline).
+7. AI chưa được thử với OpenAI/Gemini thật (thiếu API key) — có thể khác biệt nhỏ về định dạng phản hồi của mô hình mới; lớp sửa JSON + schema sẽ báo lỗi rõ thay vì hiển thị sai.
+8. Ngân hàng câu hỏi chưa có tạo đề theo ma trận, trộn đề, chấm điểm.
+
+## Việc tiếp theo (Giai đoạn 3 – Học liệu)
+1. Thư viện học liệu cục bộ: nhập tệp (PDF/DOCX/PPTX/ảnh/video), gắn thẻ môn/lớp/chủ đề, tìm kiếm toàn văn (FTS trong SQLite).
+2. Công cụ Toán học: soạn LaTeX có xem trước KaTeX, chuyển LaTeX → MathML (MathML → OMML ở Giai đoạn 4).
+3. Quét ảnh/OCR: dùng mô hình vision qua AI Gateway (cần API key) — phân biệt dữ liệu quan sát được và dữ liệu suy luận, không tự thêm số đo.

@@ -9,6 +9,8 @@ import { licensesRouter } from './routes/licenses.js';
 import { adminRouter } from './routes/admin.js';
 import { publicRouter } from './routes/public.js';
 import { LicenseService } from './services/license-service.js';
+import { AiService } from './services/ai-service.js';
+import { aiAdminRouter, aiRouter } from './routes/ai.js';
 
 export function createApp(ctx: AppContext) {
   const app = express();
@@ -37,6 +39,9 @@ export function createApp(ctx: AppContext) {
   app.use('/api', publicRouter(ctx));
   app.use('/api/auth', authRouter(ctx));
   app.use('/api/licenses', licensesRouter(ctx, licenses));
+  const ai = new AiService(ctx);
+  app.use('/api/ai', aiRouter(ctx, ai));
+  app.use('/api/admin/ai', aiAdminRouter(ctx, ai));
   app.use('/api/admin', adminRouter(ctx, licenses));
   app.use((_req, _res, next) => next(notFound('Đường dẫn API không tồn tại.')));
   app.use(errorHandler);

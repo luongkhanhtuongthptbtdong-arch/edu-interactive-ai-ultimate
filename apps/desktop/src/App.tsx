@@ -3,13 +3,16 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { MODULES, type PublicUser } from '@edu/shared';
 import { edu, type AppInfo, type LicenseState } from './lib/bridge';
 import { AppContext } from './lib/app-context';
-import { Layout } from './components/Layout';
+import { IMPLEMENTED, Layout } from './components/Layout';
 import { Spinner } from './components/ui';
 import { LoginPage } from './pages/LoginPage';
 import { ActivationPage } from './pages/ActivationPage';
 import { HomePage } from './pages/HomePage';
 import { LicensePage } from './pages/LicensePage';
 import { PlannedModulePage } from './pages/PlannedModulePage';
+import { AiSettingsPage } from './pages/AiSettingsPage';
+import { LessonAiPage } from './pages/LessonAiPage';
+import { QuestionBankPage } from './pages/QuestionBankPage';
 
 export function App() {
   const [ready, setReady] = useState(false);
@@ -93,7 +96,10 @@ export function App() {
         <Route element={<Layout />}>
           <Route index element={<HomePage />} />
           <Route path="/license" element={<LicensePage />} />
-          {MODULES.filter((m) => m.id !== 'home' && m.id !== 'license').map((m) => (
+          <Route path="/ai-settings" element={<AiSettingsPage />} />
+          <Route path="/lesson-ai" element={<LessonAiPage />} />
+          <Route path="/question-bank" element={<QuestionBankPage />} />
+          {MODULES.filter((m) => !IMPLEMENTED.has(m.id)).map((m) => (
             <Route key={m.id} path={m.path} element={<PlannedModulePage moduleId={m.id} />} />
           ))}
           <Route path="*" element={<Navigate to="/" replace />} />
