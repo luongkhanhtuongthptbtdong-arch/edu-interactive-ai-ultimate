@@ -23,9 +23,9 @@ win:
       arch: [x64]
     - target: portable
       arch: [x64]
-  artifactName: EDU-Interactive-AI-Ultimate-${version}-${arch}-${target}.${ext}
   requestedExecutionLevel: asInvoker
 nsis:
+  artifactName: EDU-Interactive-AI-Ultimate-${version}-Setup-x64.${ext}
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
@@ -40,3 +40,4 @@ portable:
   artifactName: EDU-Interactive-AI-Ultimate-${version}-portable.${ext}
 linux:
   target: [dir]
+  executableName: edu-interactive

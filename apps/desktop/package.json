@@ -16,15 +16,9 @@
     "dist:win": "pnpm run build && electron-builder --win nsis portable --x64",
     "dist:linux-dir": "pnpm run build && electron-builder --linux dir"
   },
-  "dependencies": {
-    "@edu/shared": "workspace:*",
-    "lucide-react": "^1.93.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
-  },
   "devDependencies": {
     "@edu/license": "workspace:*",
+    "@edu/shared": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -32,6 +26,10 @@
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
+    "lucide-react": "^1.93.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
     "sql.js": "^1.17.0",
     "tailwindcss": "^4.3.5",
     "tsup": "^9.0.0",
