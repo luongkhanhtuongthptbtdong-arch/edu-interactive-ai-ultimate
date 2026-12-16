@@ -1,0 +1,40 @@
+import { readFileSync } from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import { createPool, migrate } from '@edu/database';
+import { LeaseSigner } from '@edu/license';
+import { loadConfig } from './config.js';
+import { createApp } from './app.js';
+import { TokenService } from './lib/tokens.js';
+import { logger } from './lib/logger.js';
+
+async function main() {
+  const config = loadConfig();
+  const db = createPool(config.DATABASE_URL);
+  await migrate(db, undefined, (m) => logger.info(m));
+  const signer = new LeaseSigner(config.licensePrivateKeyPem);
+  const tokens = new TokenService(config.JWT_SECRET, config.ACCESS_TOKEN_TTL_MIN, config.REFRESH_TOKEN_TTL_DAYS);
+  const app = createApp({ config, db, tokens, signer, startedAt: new Date() });
+
+  const server =
+    config.TLS_CERT_FILE && config.TLS_KEY_FILE
+      ? https.createServer({ cert: readFileSync(config.TLS_CERT_FILE), key: readFileSync(config.TLS_KEY_FILE) }, app)
+      : http.createServer(app);
+  server.listen(config.PORT, config.HOST, () => {
+    logger.info('server_started', { port: config.PORT, tls: !!config.TLS_CERT_FILE, signingKeyId: signer.keyId });
+    if (!config.TLS_CERT_FILE && config.NODE_ENV === 'production') logger.warn('Đang chạy HTTP: hãy đặt máy chủ sau reverse proxy HTTPS (xem docs/DEPLOYMENT.md).');
+  });
+  const shutdown = () => {
+    logger.info('shutting_down');
+    server.close(() => db.end().then(() => process.exit(0)));
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+main().catch((err) => {
+  logger.error('startup_failed', { err: String(err?.message ?? err) });
+  console.error(err?.message ?? err);
+  process.exit(1);
+});

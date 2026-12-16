@@ -1,0 +1,44 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
+import { errorHandler, notFound } from './lib/errors.js';
+import type { AppContext } from './lib/context.js';
+import { authRouter } from './routes/auth.js';
+import { licensesRouter } from './routes/licenses.js';
+import { adminRouter } from './routes/admin.js';
+import { publicRouter } from './routes/public.js';
+import { LicenseService } from './services/license-service.js';
+
+export function createApp(ctx: AppContext) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', ctx.config.TRUST_PROXY === 'true' ? true : ctx.config.TRUST_PROXY === 'false' ? false : ctx.config.TRUST_PROXY);
+  app.use(helmet());
+  app.use(
+    cors({
+      // Ứng dụng Electron gửi Origin "null"/file:// hoặc không có Origin; trình duyệt chỉ được phép từ danh sách cấu hình.
+      origin: (origin, cb) => cb(null, !origin || origin === 'null' || ctx.config.corsOrigins.includes(origin)),
+      credentials: false,
+    }),
+  );
+  app.use(express.json({ limit: '1mb' }));
+  app.use(
+    '/api',
+    rateLimit({
+      windowMs: 60_000,
+      limit: ctx.config.NODE_ENV === 'test' ? 10_000 : 300,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      message: { error: { code: 'rate_limited', message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau.' } },
+    }),
+  );
+  const licenses = new LicenseService(ctx.db, ctx.signer, ctx.config.LICENSE_OFFLINE_GRACE_DAYS);
+  app.use('/api', publicRouter(ctx));
+  app.use('/api/auth', authRouter(ctx));
+  app.use('/api/licenses', licensesRouter(ctx, licenses));
+  app.use('/api/admin', adminRouter(ctx, licenses));
+  app.use((_req, _res, next) => next(notFound('Đường dẫn API không tồn tại.')));
+  app.use(errorHandler);
+  return app;
+}

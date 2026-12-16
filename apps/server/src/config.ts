@@ -1,0 +1,43 @@
+import { readFileSync } from 'node:fs';
+import { z } from 'zod';
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(8787),
+  HOST: z.string().default('0.0.0.0'),
+  DATABASE_URL: z.string().min(1, 'Thiếu DATABASE_URL'),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET phải dài tối thiểu 32 ký tự'),
+  ACCESS_TOKEN_TTL_MIN: z.coerce.number().int().min(1).max(120).default(15),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  /** Khóa riêng Ed25519 (PEM) hoặc đường dẫn file — CHỈ nằm trên máy chủ. */
+  LICENSE_SIGNING_PRIVATE_KEY: z.string().optional(),
+  LICENSE_SIGNING_PRIVATE_KEY_FILE: z.string().optional(),
+  /** Số ngày tối đa được dùng ngoại tuyến giữa hai lần xác thực. */
+  LICENSE_OFFLINE_GRACE_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  ALLOW_SELF_REGISTRATION: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  CORS_ORIGINS: z.string().default(''),
+  TRUST_PROXY: z.string().default('loopback'),
+  LOGIN_MAX_FAILURES: z.coerce.number().int().min(3).max(50).default(5),
+  LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+  TLS_CERT_FILE: z.string().optional(),
+  TLS_KEY_FILE: z.string().optional(),
+});
+
+export type AppConfig = z.infer<typeof envSchema> & { licensePrivateKeyPem: string; corsOrigins: string[] };
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  const parsed = envSchema.safeParse(env);
+  if (!parsed.success) {
+    const msg = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n');
+    throw new Error(`Cấu hình môi trường không hợp lệ:\n${msg}`);
+  }
+  const c = parsed.data;
+  let pem = c.LICENSE_SIGNING_PRIVATE_KEY?.replace(/\\n/g, '\n');
+  if (!pem && c.LICENSE_SIGNING_PRIVATE_KEY_FILE) pem = readFileSync(c.LICENSE_SIGNING_PRIVATE_KEY_FILE, 'utf8');
+  if (!pem) throw new Error('Thiếu khóa ký bản quyền: đặt LICENSE_SIGNING_PRIVATE_KEY_FILE (chạy `pnpm keys:generate`).');
+  return {
+    ...c,
+    licensePrivateKeyPem: pem,
+    corsOrigins: c.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
+  };
+}

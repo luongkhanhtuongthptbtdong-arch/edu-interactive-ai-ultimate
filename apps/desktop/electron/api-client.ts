@@ -1,0 +1,156 @@
+import type { AuthResponse, PublicUser } from '@edu/shared';
+import type { LocalDb } from './local-db.js';
+import type { SecureStore } from './secure-store.js';
+
+export interface ApiResult<T = unknown> {
+  ok: boolean;
+  status: number;
+  data?: T;
+  error?: { code: string; message: string; details?: unknown };
+}
+
+export const DEFAULT_SERVER_URL = process.env.EDU_SERVER_URL ?? 'http://localhost:8787';
+
+/** Chỉ cho phép HTTP với máy cục bộ/mạng LAN; còn lại bắt buộc HTTPS. */
+export function validateServerUrl(raw: string): string {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    throw new Error('Địa chỉ máy chủ không hợp lệ.');
+  }
+  const local = /^(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(u.hostname);
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('Máy chủ Internet bắt buộc dùng HTTPS.');
+  return u.origin;
+}
+
+/**
+ * Client HTTP chạy trong main process. Access/refresh token không bao giờ được chuyển sang renderer.
+ */
+export class ApiClient {
+  private accessToken: string | null = null;
+  private accessExp = 0;
+  private refreshing: Promise<boolean> | null = null;
+  onSessionChange: (user: PublicUser | null) => void = () => undefined;
+
+  constructor(private db: LocalDb, private secure: SecureStore) {}
+
+  get serverUrl(): string {
+    return this.db.get<string>('serverUrl') ?? DEFAULT_SERVER_URL;
+  }
+  setServerUrl(url: string) {
+    const v = validateServerUrl(url);
+    if (v !== this.serverUrl) this.clearSession();
+    this.db.set('serverUrl', v);
+    return v;
+  }
+  get cachedUser(): PublicUser | null {
+    return this.db.get<PublicUser>('session.user');
+  }
+  get hasRefreshToken() {
+    return !!this.secure.get('refreshToken');
+  }
+
+  private saveSession(r: AuthResponse) {
+    this.accessToken = r.accessToken;
+    this.accessExp = Date.parse(r.accessTokenExpiresAt);
+    this.secure.set('refreshToken', r.refreshToken);
+    this.db.set('session.user', r.user);
+    this.onSessionChange(r.user);
+  }
+  clearSession() {
+    this.accessToken = null;
+    this.accessExp = 0;
+    this.secure.delete('refreshToken');
+    this.db.delete('session.user');
+    this.onSessionChange(null);
+  }
+
+  private async raw<T>(method: string, path: string, body?: unknown, token?: string | null, timeoutMs = 20_000): Promise<ApiResult<T>> {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(this.serverUrl + path, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+      const text = await res.text();
+      let json: unknown = undefined;
+      try {
+        json = text ? JSON.parse(text) : undefined;
+      } catch {
+        /* phản hồi không phải JSON */
+      }
+      if (!res.ok) {
+        const err = (json as { error?: ApiResult['error'] } | undefined)?.error ?? { code: `http_${res.status}`, message: `Lỗi máy chủ (${res.status})` };
+        return { ok: false, status: res.status, error: err };
+      }
+      return { ok: true, status: res.status, data: json as T };
+    } catch (e) {
+      const aborted = (e as Error).name === 'AbortError';
+      return {
+        ok: false,
+        status: 0,
+        error: { code: aborted ? 'timeout' : 'network_error', message: aborted ? 'Máy chủ không phản hồi (quá thời gian).' : 'Không kết nối được máy chủ. Kiểm tra Internet hoặc địa chỉ máy chủ.' },
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async login(email: string, password: string) {
+    const r = await this.raw<AuthResponse>('POST', '/api/auth/login', { email, password });
+    if (r.ok && r.data) this.saveSession(r.data);
+    return r.ok ? { ok: true, status: r.status, data: r.data!.user } : r;
+  }
+  async register(input: { email: string; password: string; fullName: string; school?: string }) {
+    const r = await this.raw<AuthResponse>('POST', '/api/auth/register', input);
+    if (r.ok && r.data) this.saveSession(r.data);
+    return r.ok ? { ok: true, status: r.status, data: r.data!.user } : r;
+  }
+  async logout() {
+    const rt = this.secure.get('refreshToken');
+    if (rt) await this.raw('POST', '/api/auth/logout', { refreshToken: rt }, null, 5000);
+    this.clearSession();
+  }
+
+  /** Làm mới access token. Trả false nếu mất phiên (đã xóa) hoặc lỗi mạng (giữ phiên). */
+  private async refresh(): Promise<boolean> {
+    if (this.refreshing) return this.refreshing;
+    this.refreshing = (async () => {
+      const rt = this.secure.get('refreshToken');
+      if (!rt) return false;
+      const r = await this.raw<AuthResponse>('POST', '/api/auth/refresh', { refreshToken: rt });
+      if (r.ok && r.data) {
+        this.saveSession(r.data);
+        return true;
+      }
+      if (r.status === 401 || r.status === 403) this.clearSession();
+      return false;
+    })().finally(() => {
+      this.refreshing = null;
+    });
+    return this.refreshing;
+  }
+
+  async request<T = unknown>(method: string, path: string, body?: unknown): Promise<ApiResult<T>> {
+    if (!/^\/api\/[\w\-/?=&.%:]*$/.test(path)) return { ok: false, status: 0, error: { code: 'bad_path', message: 'Đường dẫn API không hợp lệ' } };
+    if (!this.accessToken || Date.now() > this.accessExp - 30_000) {
+      if (!(await this.refresh()) && !this.accessToken) {
+        if (!this.hasRefreshToken) return { ok: false, status: 401, error: { code: 'unauthorized', message: 'Vui lòng đăng nhập.' } };
+      }
+    }
+    let r = await this.raw<T>(method, path, body, this.accessToken);
+    if (r.status === 401 && (await this.refresh())) r = await this.raw<T>(method, path, body, this.accessToken);
+    return r;
+  }
+
+  publicRequest<T = unknown>(method: string, path: string) {
+    return this.raw<T>(method, path, undefined, null, 8000);
+  }
+}

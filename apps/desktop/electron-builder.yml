@@ -1,0 +1,42 @@
+appId: vn.edu-interactive.ultimate
+productName: EDU INTERACTIVE AI ULTIMATE
+copyright: Copyright © 2026 EDU INTERACTIVE
+directories:
+  output: release
+  buildResources: build-resources
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+  # Không đóng gói mã nguồn, khóa riêng hay node_modules của monorepo (main đã bundle).
+  - "!**/*.map"
+extraResources:
+  - from: resources/license-public-keys.pem
+    to: license-public-keys.pem
+  - from: ../../node_modules/.pnpm/node_modules/sql.js/dist/sql-wasm.wasm
+    to: sql-wasm.wasm
+asar: true
+npmRebuild: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  artifactName: EDU-Interactive-AI-Ultimate-${version}-${arch}-${target}.${ext}
+  requestedExecutionLevel: asInvoker
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: EDU INTERACTIVE AI ULTIMATE
+  uninstallDisplayName: EDU INTERACTIVE AI ULTIMATE
+  deleteAppDataOnUninstall: false
+  language: "1066"
+  installerLanguages: [vi_VN, en_US]
+portable:
+  artifactName: EDU-Interactive-AI-Ultimate-${version}-portable.${ext}
+linux:
+  target: [dir]

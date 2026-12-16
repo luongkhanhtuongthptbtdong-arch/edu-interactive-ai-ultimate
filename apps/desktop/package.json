@@ -1,0 +1,40 @@
+{
+  "name": "@edu/desktop",
+  "productName": "EDU INTERACTIVE AI ULTIMATE",
+  "version": "0.1.0",
+  "private": true,
+  "description": "EDU INTERACTIVE AI ULTIMATE - ứng dụng dành cho giáo viên",
+  "author": "EDU INTERACTIVE",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build:renderer": "vite build",
+    "build:electron": "tsup",
+    "build": "pnpm run build:renderer && pnpm run build:electron",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.electron.json",
+    "start": "electron .",
+    "dist:win": "pnpm run build && electron-builder --win nsis portable --x64",
+    "dist:linux-dir": "pnpm run build && electron-builder --linux dir"
+  },
+  "dependencies": {
+    "@edu/shared": "workspace:*",
+    "lucide-react": "^1.93.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@edu/license": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/sql.js": "^1.16.1",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "sql.js": "^1.17.0",
+    "tailwindcss": "^4.3.5",
+    "tsup": "^9.0.0",
+    "vite": "^8.4.4"
+  }
+}
