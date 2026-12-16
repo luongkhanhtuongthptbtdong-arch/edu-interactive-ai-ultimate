@@ -92,6 +92,16 @@ export interface EduBridge {
     importFile(): Promise<Local<{ imported: number; errors: { index: number; message: string }[] } | null>>;
     stats(subject: string, grade: number): Promise<Local<{ type: string; chapter: string; level: string; n: number }[]>>;
   };
+  decks: {
+    list(): Promise<Local<{ id: string; title: string; subject: string; grade: number | null; slideCount: number; updatedAt: string }[]>>;
+    get(id: string): Promise<Local<{ id: string; deck: import('@edu/document-export').Deck; updatedAt: string }>>;
+    save(id: string | null, deck: import('@edu/document-export').Deck): Promise<Local<string>>;
+    delete(id: string): Promise<Local<void>>;
+    fromLesson(lessonId: string): Promise<Local<import('@edu/document-export').Deck>>;
+    image(libraryId: string): Promise<Local<string>>;
+    exportPptx(deck: import('@edu/document-export').Deck): Promise<Local<{ path: string; mathImages: number; warnings: string[] } | null>>;
+    exportPdf(deck: import('@edu/document-export').Deck): Promise<Local<{ path: string } | null>>;
+  };
   exports: {
     examPlan(input: ExamRequest): Promise<Local<ExamPlanSummary>>;
     examBuild(input: ExamRequest & { formats: ('docx' | 'pdf')[] }): Promise<Local<{ dir: string; files: string[]; warnings: string[] } | null>>;

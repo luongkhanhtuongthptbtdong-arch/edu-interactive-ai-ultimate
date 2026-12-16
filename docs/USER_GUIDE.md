@@ -59,3 +59,25 @@ Nhập/kiểm tra/lưu/xóa key từng nhà cung cấp (chỉ hiện 4 ký tự 
 - **Soạn công thức**: gõ LaTeX hoặc bấm bảng ký hiệu; xem trước ngay; có thể gõ biểu thức thường (vd `(x^2-1)/(2x+3)`) rồi bấm "Dùng" để chuyển sang LaTeX. Sao chép LaTeX (dùng trong giáo án/câu hỏi với `$...$`) hoặc MathML.
 - **Đồ thị hàm số**: tối đa 4 hàm (`sin(x)`, `2x^2-1`, `1/(x-1)`, `sqrt(x)`, `|x|`, `log(2, x)`…; lượng giác theo radian; số thập phân dùng dấu chấm). Hiển thị nghiệm, cực trị, giao điểm (giá trị gần đúng), bảng giá trị; xuất SVG/PNG để chèn vào tài liệu.
 - **Giải phương trình**: bậc hai (hiển thị Δ hoặc Δ' khi b chẵn, nghiệm rút gọn căn) và hệ 2–3 ẩn; nhập số nguyên, thập phân hoặc phân số (`-1/3`); kết quả chính xác + các bước, sao chép được dạng LaTeX.
+
+## Tài liệu, đề kiểm tra và trình chiếu (Giai đoạn 4) — dùng được khi ngoại tuyến
+
+### Xuất Word, PowerPoint, PDF
+- **Tạo đề kiểm tra theo ma trận** (tab đầu tiên):
+  1. Nhập tên bài kiểm tra, môn, lớp, thời gian, năm học, hai dòng tiêu đề trái (Sở/Trường).
+  2. Lập ma trận: mỗi **phần** chọn dạng câu và điểm mỗi câu; mỗi **dòng** chọn chương (hoặc "Mọi chương"), mức độ, số câu. Cột "Có trong ngân hàng" cho biết số câu sẵn có (đỏ nếu thiếu). Nút **Cấu trúc 2025** điền sẵn: 12 câu trắc nghiệm × 0,25 + 4 câu Đúng/Sai × 1 + 6 câu trả lời ngắn × 0,5 = 10 điểm.
+  3. Bấm **Kiểm tra ma trận**: ứng dụng báo chính xác phần nào thiếu bao nhiêu câu, câu nào lỗi (đáp án ngoài phạm vi, phương án trùng, công thức lỗi…) và tổng điểm. Có lỗi thì không tạo được đề — sửa câu trong **Ngân hàng câu hỏi** trước.
+  4. Chọn số mã đề, mã bắt đầu (vd 101), định dạng Word và/hoặc PDF, bấm **Tạo … mã đề + đáp án**, chọn thư mục. Ứng dụng tạo thư mục mới (không ghi đè) gồm từng mã đề và tệp **Đáp án và hướng dẫn chấm** (bảng đáp án mọi mã, thang điểm, lời giải chi tiết, ma trận đề thực tế).
+  - **Hạt giống trộn đề**: giữ nguyên hạt giống và ma trận ⇒ tạo lại ra đúng bộ đề cũ (để in lại). Đổi hạt giống ⇒ bộ đề mới.
+  - Câu có phương án kiểu "Cả A và B", "Tất cả các đáp án trên" **không bị trộn phương án**. Ý a)–d) của câu Đúng/Sai mặc định không trộn.
+  - Ứng dụng chỉ chọn và sắp xếp câu có sẵn trong ngân hàng, **không tự sinh hay sửa câu hỏi**.
+- **Xuất giáo án**: chọn giáo án đã lưu → Word, PDF hoặc HTML5 (mở bằng trình duyệt, không cần mạng).
+- Trong tệp **Word**, công thức là **phương trình Word** (bấm vào để sửa bằng trình soạn phương trình), không phải ảnh. Trang A4, lề trái 3 cm, các lề khác 2 cm, Times New Roman 13. *Lưu ý: đã kiểm tra bằng LibreOffice; nếu một công thức hiển thị sai trong Microsoft Word, hãy báo lại kèm mã LaTeX.*
+
+### Thiết kế bài trình chiếu
+- **Bài trình chiếu mới** hoặc **Tạo từ giáo án** (dùng đúng nội dung giáo án; hướng dẫn cho giáo viên nằm trong ghi chú slide).
+- Thêm slide theo bố cục: Trang tiêu đề, Tiêu đề mục, Nội dung, Hai cột, Hình ảnh + nội dung (ảnh lấy từ Thư viện học liệu), Câu hỏi trắc nghiệm; hoặc **Câu hỏi từ ngân hàng** (chọn nhiều câu trắc nghiệm).
+- Ô nội dung: mỗi dòng một đoạn; dòng bắt đầu bằng `- ` là gạch đầu dòng; công thức trong dòng `$x^2$`; dòng chỉ chứa `$$...$$` là công thức khối.
+- **Trình chiếu**: ←/→, PageUp/PageDown, Space; Esc để thoát. Với slide câu hỏi, lần bấm đầu tiên hiện đáp án đúng (khung xanh), lần sau sang slide.
+- **Xuất PowerPoint**: tiêu đề, đoạn chữ, gạch đầu dòng, khung phương án là đối tượng PowerPoint sửa được. **Đoạn có công thức được chèn dạng ảnh** (PowerPoint không nhận phương trình qua thư viện xuất hiện tại); mã LaTeX gốc nằm trong **ghi chú slide** để sửa lại khi cần. Đáp án câu hỏi cũng nằm trong ghi chú.
+- **Xuất PDF**: mỗi slide một trang 16:9.

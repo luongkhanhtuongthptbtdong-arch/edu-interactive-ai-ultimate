@@ -183,6 +183,101 @@ for (let k = 1; k <= 6; k++)
       if (t !== null) assert.match(t, /III\. TIẾN TRÌNH DẠY HỌC/);
     });
 
+    await step('Trình chiếu: tạo từ giáo án, thêm slide công thức + câu hỏi từ ngân hàng, lưu', async () => {
+      await nav('Thiết kế bài trình chiếu');
+      await win.getByText('Chưa có bài trình chiếu').waitFor();
+      await win.getByRole('button', { name: 'Tạo từ giáo án' }).click();
+      await win.getByRole('dialog', { name: 'Tạo bài trình chiếu từ giáo án' }).getByRole('button', { name: /Tích phân/ }).click();
+      const list = win.getByRole('complementary', { name: 'Danh sách slide' });
+      await list.getByRole('button', { name: 'Slide 1', exact: true }).waitFor();
+      const n0 = await list.getByRole('button').count();
+      assert.ok(n0 >= 8, `giáo án → ${n0} slide`);
+      // Slide nội dung có công thức khối + gạch đầu dòng
+      await win.getByRole('button', { name: 'Nội dung', exact: true }).click();
+      const form = win.getByRole('region', { name: 'Nội dung slide' });
+      await form.getByRole('textbox', { name: 'Tiêu đề' }).fill('Công thức Newton – Leibniz');
+      await form.getByRole('textbox', { name: 'Nội dung' }).fill('Nếu $F$ là một nguyên hàm của $f$ trên $[a;b]$ thì:\n$$\\int_a^b f(x)\\,dx = F(b) - F(a)$$\n- Ví dụ: tính diện tích hình phẳng\n- Chú ý dấu của hàm số');
+      // Câu hỏi từ ngân hàng
+      await win.getByRole('button', { name: 'Câu hỏi từ ngân hàng' }).click();
+      const qd = win.getByRole('dialog', { name: 'Thêm câu hỏi trắc nghiệm từ ngân hàng' });
+      await qd.getByRole('checkbox').nth(0).check();
+      await qd.getByRole('checkbox').nth(1).check();
+      await qd.getByRole('button', { name: 'Thêm 2 slide câu hỏi' }).click();
+      assert.equal(await list.getByRole('button').count(), n0 + 3);
+      await win.getByRole('button', { name: /^Lưu/ }).click();
+      await win.getByText('Đã lưu bài trình chiếu.').waitFor();
+      await win.getByRole('button', { name: `Slide 2`, exact: true }).click();
+      await win.screenshot({ path: path.join(SHOTS, '17-slides-editor.png') });
+    });
+
+    await step('Trình chiếu trong ứng dụng: phím mũi tên, câu hỏi hiện đáp án, Esc thoát', async () => {
+      const list = win.getByRole('complementary', { name: 'Danh sách slide' });
+      const total = await list.getByRole('button').count();
+      const quizBtn = list.getByRole('button').filter({ hasText: 'Câu hỏi trắc nghiệm' }).first();
+      const q = Number((await quizBtn.getAttribute('aria-label')).replace('Slide ', ''));
+      // Hai slide câu hỏi được chèn liền nhau ngay sau slide công thức
+      assert.match(await list.getByRole('button', { name: `Slide ${q + 1}`, exact: true }).innerText(), /Câu hỏi trắc nghiệm/);
+      assert.match(await list.getByRole('button', { name: `Slide ${q - 1}`, exact: true }).innerText(), /Nội dung/);
+      await quizBtn.click();
+      await win.getByRole('button', { name: 'Trình chiếu' }).click();
+      const pres = win.getByRole('dialog', { name: 'Trình chiếu' });
+      await pres.waitFor();
+      await pres.getByText(`${q} / ${total}`).waitFor();
+      assert.equal(await pres.locator('.opt.correct.reveal').count(), 0);
+      await win.keyboard.press('Space'); // lần 1: hiện đáp án, chưa chuyển slide
+      await pres.locator('.opt.correct.reveal').waitFor();
+      await pres.getByText(`${q} / ${total}`).waitFor();
+      await win.screenshot({ path: path.join(SHOTS, '18-slides-present-quiz.png') });
+      await win.keyboard.press('ArrowRight');
+      await pres.getByText(`${q + 1} / ${total}`).waitFor();
+      await win.keyboard.press('ArrowLeft');
+      await pres.getByText(`${q} / ${total}`).waitFor();
+      await win.keyboard.press('Escape');
+      await pres.waitFor({ state: 'detached' });
+    });
+
+    await step('Xuất PowerPoint: chữ là hộp chữ sửa được, công thức là ảnh + LaTeX trong ghi chú; xuất PDF 16:9', async () => {
+      const list = win.getByRole('complementary', { name: 'Danh sách slide' });
+      const total = await list.getByRole('button').count();
+      await stub([], out('bai-giang.pptx'));
+      await win.getByRole('button', { name: 'Xuất PowerPoint' }).click();
+      await win.getByText(/Đã xuất PowerPoint\. \d+ đoạn có công thức được chèn dạng ảnh/).waitFor({ timeout: 120000 });
+      const z = await JSZip.loadAsync(readFileSync(out('bai-giang.pptx')));
+      const slides = Object.keys(z.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
+      assert.equal(slides.length, total);
+      const s1 = await z.file('ppt/slides/slide1.xml').async('string');
+      assert.ok(s1.includes('<a:t>Tích phân</a:t>'), 'tiêu đề là chữ PowerPoint');
+      const all = (await Promise.all(slides.map((f) => z.file(f).async('string')))).join('\n');
+      assert.ok(all.includes('Ví dụ: tính diện tích hình phẳng'), 'gạch đầu dòng không công thức là chữ');
+      assert.ok(all.includes('<a:buChar'), 'có gạch đầu dòng PowerPoint');
+      const media = Object.keys(z.files).filter((f) => /^ppt\/media\/.*\.png$/.test(f));
+      assert.ok(media.length >= 2, 'có ảnh công thức');
+      const notes = (await Promise.all(Object.keys(z.files).filter((f) => /^ppt\/notesSlides\/notesSlide\d+\.xml$/.test(f)).map((f) => z.file(f).async('string')))).join('\n');
+      assert.ok(notes.includes('\\int_a^b f(x)\\,dx = F(b) - F(a)'), 'LaTeX gốc trong ghi chú');
+      assert.ok(/Đáp án: [A-D]/.test(notes), 'đáp án câu hỏi trong ghi chú');
+      // Ảnh công thức có kích thước thật (không rỗng), chụp ở 2×
+      const png = await z.file(media[0]).async('nodebuffer');
+      assert.equal(png.subarray(1, 4).toString(), 'PNG');
+      assert.ok(png.readUInt32BE(16) > 100 && png.readUInt32BE(20) > 20, `kích thước ảnh ${png.readUInt32BE(16)}×${png.readUInt32BE(20)}`);
+      await stub([], out('bai-giang.pdf'));
+      await win.getByRole('button', { name: 'Xuất PDF' }).click();
+      await win.getByText('Đã xuất PDF (mỗi slide một trang 16:9).').waitFor({ timeout: 120000 });
+      const pdf = readFileSync(out('bai-giang.pdf'));
+      assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+      try {
+        const info = execFileSync('pdfinfo', [out('bai-giang.pdf')], { encoding: 'utf8' });
+        assert.match(info, new RegExp(`Pages:\\s+${total}\\b`));
+        assert.match(info, /Page size:\s+960 x 540 pts/);
+      } catch (e) {
+        if (e.code !== 'ENOENT') throw e;
+      }
+    });
+
+    await step('Bài trình chiếu còn sau khi đóng trình soạn', async () => {
+      await win.getByRole('button', { name: 'Đóng trình soạn' }).click();
+      await win.getByRole('button', { name: 'Tích phân', exact: true }).waitFor();
+    });
+
     console.log('ALL PHASE 4 E2E STEPS PASSED');
     await app.close();
   } catch {

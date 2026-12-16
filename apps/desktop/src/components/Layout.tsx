@@ -15,7 +15,7 @@ export const MODULE_ICONS: Record<ModuleId, typeof Home> = {
 };
 
 /** Phân hệ đã hoạt động thực tế ở phiên bản hiện tại. */
-export const IMPLEMENTED: ReadonlySet<ModuleId> = new Set(['home', 'license', 'ai-settings', 'lesson-ai', 'question-bank', 'library', 'math', 'scan', 'export']);
+export const IMPLEMENTED: ReadonlySet<ModuleId> = new Set(['home', 'license', 'ai-settings', 'lesson-ai', 'question-bank', 'library', 'math', 'scan', 'export', 'slides']);
 
 export function Layout() {
   const { user, license, theme, toggleTheme, logout, info } = useApp();

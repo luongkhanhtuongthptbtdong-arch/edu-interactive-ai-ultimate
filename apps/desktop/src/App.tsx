@@ -16,6 +16,7 @@ import { QuestionBankPage } from './pages/QuestionBankPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { MathToolsPage } from './pages/MathToolsPage';
 import { ExportPage } from './pages/ExportPage';
+import { SlidesPage } from './pages/SlidesPage';
 import { ScanPage } from './pages/ScanPage';
 
 export function App() {
@@ -107,6 +108,7 @@ export function App() {
           <Route path="/math" element={<MathToolsPage />} />
           <Route path="/scan" element={<ScanPage />} />
           <Route path="/export" element={<ExportPage />} />
+          <Route path="/slides" element={<SlidesPage />} />
           {MODULES.filter((m) => !IMPLEMENTED.has(m.id)).map((m) => (
             <Route key={m.id} path={m.path} element={<PlannedModulePage moduleId={m.id} />} />
           ))}

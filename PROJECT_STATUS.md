@@ -8,9 +8,9 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 | Giai đoạn | Trạng thái |
 |---|---|
 | 1 – Nền tảng | **Hoàn thành** (trừ bộ cài NSIS — xem dưới) |
-| 2 – AI | **Phần lõi hoàn thành** — đã kiểm thử với máy chủ AI giả lập; **chưa kiểm thử với OpenAI/Gemini thật** (không có API key). Tạo đề theo ma trận/trộn đề/chấm điểm chưa làm. |
+| 2 – AI | **Phần lõi hoàn thành** — đã kiểm thử với máy chủ AI giả lập; **chưa kiểm thử với OpenAI/Gemini thật** (không có API key). Tạo đề theo ma trận/trộn đề: làm ở Giai đoạn 4; chấm điểm tự động: Giai đoạn 5. |
 | 3 – Học liệu | **Hoàn thành phần lõi** — thư viện học liệu, OCR ngoại tuyến, ảnh → bài toán (AI, kiểm thử với giả lập), công cụ Toán. Chưa có: OCR PDF scan, nhận dạng chữ viết tay/công thức ngoại tuyến. |
-| 4 – Tài liệu | ⬜ Chưa làm |
+| 4 – Tài liệu | **Hoàn thành phần lõi** — Word (công thức OMML sửa được), PDF, HTML5, tạo đề theo ma trận nhiều mã đề + đáp án, thiết kế & trình chiếu slide, xuất PowerPoint. **Chưa mở thử trong Microsoft Word/PowerPoint** (chỉ kiểm bằng LibreOffice + Chromium). |
 | 5 – Lớp học tương tác | ⬜ Chưa làm |
 | 6 – PowerPoint & SCORM | ⬜ Chưa làm |
 | 7 – Hoàn thiện | ⬜ Chưa làm |
@@ -91,15 +91,46 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 
 **Sửa lỗi Giai đoạn 2 phát hiện trong Giai đoạn 3:** desktop chỉ chờ máy chủ 20 giây cho mọi yêu cầu, trong khi AI thật có thể mất vài phút ⇒ yêu cầu `POST /api/ai/*` nay chờ tối đa 10 phút (`api-client.test.ts`). Máy giả lập trả lời tức thì nên E2E Giai đoạn 2 không phát hiện được.
 
+## Giai đoạn 4 — chi tiết
+| Chức năng | Trạng thái | Bằng chứng |
+|---|---|---|
+| `packages/document-export`: mô hình tài liệu chung (tiêu đề, đoạn, công thức, danh sách, bảng, ảnh, ngắt trang) | ✅ | `packages/document-export/test` (22 test) |
+| LaTeX → MathML (KaTeX) → **OMML** (phương trình Word gốc, không phải ảnh): phân số, căn, mũ/chỉ số, ∑/∏/∫ có cận (thân dừng trước dấu quan hệ), lim, ngoặc co giãn, trị tuyệt đối, vectơ/góc/gạch trên, hệ phương trình, ma trận, chữ tiếng Việt trong `\text{}` | ✅ (cấu trúc + LibreOffice) · ⛔ **chưa mở trong Microsoft Word** | Test cấu trúc XML; test tự động chuyển DOCX → ODT bằng LibreOffice và kiểm tra từng công thức thành đối tượng công thức (bỏ qua nếu máy không có LibreOffice); ảnh render đã xem |
+| Công thức sai cú pháp: giữ dạng chữ màu đỏ + cảnh báo, không làm hỏng tệp | ✅ | test |
+| DOCX: A4, lề trên/dưới/phải 2 cm, trái 3 cm, Times New Roman 13, tiếng Việt, chân trang "Trang N", bảng cố định cột, ô tô màu, danh sách đánh số bắt đầu lại, ảnh PNG | ✅ | test + E2E |
+| HTML (KaTeX + MathML ẩn) → **PDF** bằng cửa sổ Chromium ẩn (phiên riêng chặn mạng, sandbox, CSP cấm script), cùng khổ/lề với DOCX, chân trang "Trang N/M" | ✅ | E2E: `pdftotext` kiểm tra nội dung; ảnh render đã xem |
+| **HTML5** tự chứa (phông KaTeX nhúng dạng data URI, không cần mạng) | ✅ | E2E kiểm tra tệp |
+| **Tạo đề theo ma trận** (chương × mức độ × dạng câu, điểm/câu) từ ngân hàng cục bộ; hiển thị số câu sẵn có từng dòng | ✅ | test + E2E |
+| Thiếu câu ⇒ báo cụ thể "Phần – dạng – chương – mức độ: cần X, còn Y", không cho tạo | ✅ | test + E2E |
+| Kiểm tra nhất quán trước khi tạo (đáp án ngoài phạm vi, phương án trùng, LaTeX lỗi, tổng điểm ≠ 10, câu Đúng/Sai ≠ 4 ý…): lỗi ⇒ chặn tạo đề | ✅ | test; trong lúc viết E2E bộ kiểm tra đã bắt lỗi thật trong dữ liệu mẫu (phương án trùng) |
+| Nhiều mã đề (1–24) bằng bộ sinh ngẫu nhiên có hạt giống: cùng hạt giống ⇒ đề y hệt (in lại được) | ✅ | test + E2E (so sánh byte `document.xml`) |
+| Trộn câu trong từng phần, trộn phương án A–D (**không trộn** câu có "Cả A và B", "Tất cả…"), tùy chọn trộn ý Đúng/Sai | ✅ | test: đáp án sau trộn luôn trỏ đúng phương án gốc |
+| Đề theo cấu trúc 2025 (Phần I trắc nghiệm, II Đúng/Sai, III trả lời ngắn, tự luận…), tiêu đề Sở/Trường, mã đề, "HẾT" | ✅ | E2E + ảnh đã xem |
+| Đáp án + hướng dẫn chấm: bảng đáp án từng mã, thang điểm Đúng/Sai 2025 (10/25/50/100%), lời giải chi tiết, thang chấm tự luận, **ma trận đề thực tế** | ✅ | test + E2E |
+| Xuất giáo án (CV 5512) ra Word/PDF/HTML5 | ✅ | test + E2E |
+| **Thiết kế bài trình chiếu**: 6 bố cục (tiêu đề, mục, nội dung, hai cột, ảnh từ thư viện, câu hỏi trắc nghiệm), 2 giao diện (sáng/tối navy–vàng), công thức KaTeX, ghi chú, sắp xếp/nhân bản/xóa slide, lưu SQLite | ✅ | `apps/desktop/test/slides.test.ts` (9 test) + E2E |
+| Tạo slide từ giáo án (chỉ dùng nội dung có sẵn, hướng dẫn GV vào ghi chú) và từ câu trắc nghiệm trong ngân hàng | ✅ | test + E2E |
+| **Trình chiếu trong ứng dụng** toàn màn hình: ←/→, PageUp/Down, Space; câu hỏi: lần bấm đầu hiện đáp án | ✅ | E2E + ảnh `18-slides-present-quiz.png` |
+| **Xuất PowerPoint (.pptx)**: bố cục đo từ chính HTML xem trước; tiêu đề, đoạn chữ, gạch đầu dòng, khung phương án là **đối tượng PowerPoint sửa được**; đoạn có công thức là **ảnh PNG** (tối đa 2×) kèm **mã LaTeX trong ghi chú** | ✅ (LibreOffice Impress) · ⛔ **chưa mở trong Microsoft PowerPoint** | E2E kiểm tra XML (chữ, `a:buChar`, ảnh, ghi chú); LibreOffice chuyển PPTX → PDF, ảnh đã xem khớp bản xem trước |
+| Xuất slide ra PDF (mỗi slide 1 trang 16:9) | ✅ | E2E: `pdfinfo` 960×540 pt, đúng số trang |
+| Chạy trong **bản đóng gói** (tài nguyên `resources/export`) | ✅ | Smoke test bản `linux-unpacked`: xuất PPTX + PDF qua IPC thật |
+
+**Giới hạn trung thực của Giai đoạn 4:**
+- Công thức trong PowerPoint là ảnh (không sửa được bằng trình soạn phương trình). Thư viện `pptxgenjs` không hỗ trợ phương trình; muốn phương trình PowerPoint gốc cần Add-in Office.js (Giai đoạn 6). Không hỗ trợ MathType (không có giấy phép tích hợp).
+- OMML được kiểm tra bằng cấu trúc + LibreOffice 24.2; **chưa mở trong Microsoft Word** (môi trường không có Windows/Office).
+- Tạo đề chỉ **chọn và sắp xếp** câu đã có trong ngân hàng, không tự sinh hay sửa câu.
+- Câu ghép đôi/điền khuyết có thể đưa vào đề nhưng chưa theo cấu trúc chuẩn 2025 (không có trong cấu trúc 2025).
+
 ## Lệnh tái hiện kiểm thử
 ```bash
-pnpm build && pnpm typecheck && pnpm lint && pnpm test   # 101 test / 13 file (cần PostgreSQL, xem README)
+pnpm build && pnpm typecheck && pnpm lint && pnpm test   # 132 test / 15 file (cần PostgreSQL, xem README; test LibreOffice tự bỏ qua nếu không có soffice)
 # E2E (cần server chạy ở :8787 và Super Admin owner@edu.local / OwnerPass2026 hoặc biến E2E_ADMIN_*):
 pnpm test:e2e:desktop                            # Giai đoạn 1: 12 bước
 # Giai đoạn 2: server phải chạy với OPENAI_BASE_URL=http://127.0.0.1:8799/v1 và mock:
 node tests/e2e/mock-ai-server.mjs 8799 &
 pnpm test:e2e:ai                                 # 7 bước
 pnpm test:e2e:phase3                             # 11 bước (cùng điều kiện như trên)
+pnpm test:e2e:phase4                             # 9 bước: xuất Word/PDF/HTML5, tạo đề, trình chiếu, PowerPoint (pdftotext/pdfinfo dùng nếu có)
 ```
 
 ## File chính đã tạo
@@ -111,6 +142,7 @@ pnpm test:e2e:phase3                             # 11 bước (cùng điều ki�
 - `apps/desktop/src/{App,main}.tsx`, `pages/*`, `pages/admin/*`, `components/*`
 - `tests/e2e/desktop.e2e.cjs`, `.github/workflows/ci.yml`, `docs/*`
 - Giai đoạn 3: `packages/math-engine/src/{expr,analysis,fraction,solve}.ts`, `packages/ai-engine/src/image-problem.ts`, `apps/desktop/electron/{library-store,ocr,ocr-worker}.ts`, `apps/desktop/scripts/prepare-ocr.mjs`, `apps/desktop/src/pages/{LibraryPage,ScanPage,MathToolsPage}.tsx`, `apps/desktop/src/components/LibraryPicker.tsx`, `tests/e2e/phase3.e2e.cjs`
+- Giai đoạn 4: `packages/document-export/src/{model,omml,docx,html,katex-css,exam,lesson,slides}.ts`, `apps/desktop/electron/{export-service,deck-store,slides-export}.ts`, `apps/desktop/scripts/prepare-export.mjs`, `apps/desktop/src/pages/{ExportPage,SlidesPage}.tsx`, `apps/desktop/src/components/SlideView.tsx`, `tests/e2e/phase4.e2e.cjs`
 - Giai đoạn 2: `packages/ai-engine/src/*`, `packages/database/migrations/002_ai.sql`, `apps/server/src/{services/ai-service,routes/ai,lib/secret-box,middleware/license}.ts`, `apps/desktop/electron/{doc-extract,content-store}.ts`, `apps/desktop/src/pages/{AiSettingsPage,LessonAiPage,QuestionBankPage}.tsx`, `apps/desktop/src/components/{MathText,LessonPlanView,QuestionView,QuestionEditor,SourceDocPicker}.tsx`, `tests/e2e/{ai.e2e.cjs,mock-ai-server.mjs}` (mock CHỈ dùng kiểm thử)
 
 ## Lỗi/hạn chế còn tồn tại
@@ -122,11 +154,14 @@ pnpm test:e2e:phase3                             # 11 bước (cùng điều ki�
 6. Chính sách lưu trữ/xóa dữ liệu học sinh: chưa áp dụng vì chưa có dữ liệu học sinh (Giai đoạn 5).
 
 7. AI chưa được thử với OpenAI/Gemini thật (thiếu API key) — có thể khác biệt nhỏ về định dạng phản hồi của mô hình mới; lớp sửa JSON + schema sẽ báo lỗi rõ thay vì hiển thị sai.
-8. Ngân hàng câu hỏi chưa có tạo đề theo ma trận, trộn đề, chấm điểm.
+8. Chưa có chấm điểm tự động bài làm học sinh (Giai đoạn 5).
 9. OCR ngoại tuyến chỉ có tiếng Việt và tiếng Anh; chữ viết tay/công thức cần AI. Bộ cài tăng ~7 MB vì lõi Tesseract + dữ liệu ngôn ngữ.
 10. Mở tệp bằng ứng dụng mặc định và chọn tệp qua hộp thoại hệ điều hành chưa kiểm thử tự động (E2E thay hộp thoại bằng đường dẫn cố định).
 
-## Việc tiếp theo (Giai đoạn 4 – Tài liệu)
-1. `packages/document-export`: xuất giáo án, đề kiểm tra (kèm đáp án) ra DOCX với công thức **OMML chỉnh sửa được** (LaTeX → MathML → OMML), PPTX, PDF.
-2. Tạo đề theo ma trận/bảng đặc tả từ ngân hàng câu hỏi, nhiều mã đề, trộn câu/phương án, phiếu đáp án.
-3. Thiết kế bài trình chiếu + chế độ trình chiếu trong ứng dụng.
+11. Công thức trong tệp PowerPoint là ảnh (mã LaTeX trong ghi chú); OMML/PPTX chưa được mở trong Microsoft Office thật.
+12. Sửa lỗi phát hiện trong Giai đoạn 4: nhật ký `ai_usage` ghi song song nên thứ tự lần thử (chính → dự phòng) có thể đảo ⇒ nay ghi tuần tự (test `ai.test.ts` từng chập chờn vì lỗi này).
+
+## Việc tiếp theo (Giai đoạn 5 – Lớp học tương tác)
+1. Ứng dụng web học sinh (không cài đặt): vào lớp bằng mã/QR, WebSocket thời gian thực, giáo viên điều khiển câu hỏi (dùng lại slide câu hỏi).
+2. Quản lý lớp/học sinh, chấm tự động trắc nghiệm/Đúng-Sai/trả lời ngắn, thống kê kết quả.
+3. Chính sách lưu trữ/xóa dữ liệu học sinh.

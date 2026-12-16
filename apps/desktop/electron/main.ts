@@ -14,6 +14,9 @@ import { extractDocument } from './doc-extract.js';
 import { LIBRARY_KINDS, LibraryStore } from './library-store.js';
 import { OCR_LANGS, OcrService, type OcrLang } from './ocr.js';
 import { EXPORT_FORMATS, ExportService, safeFileName, tempHtml, type ExportFormat, type PdfPrinter } from './export-service.js';
+import { deckFromLesson, deckPrintHtml, deckSchema, slideHtml, slideStageHtml, type Deck } from '@edu/document-export';
+import { DeckStore } from './deck-store.js';
+import { buildPptx, MEASURE_JS, type MeasuredBox, type SlideImage } from './slides-export.js';
 
 const isDev = !app.isPackaged && !!process.env.VITE_DEV_SERVER_URL;
 const resourcesDir = app.isPackaged ? process.resourcesPath : join(__dirname, '..', 'resources');
@@ -382,6 +385,87 @@ async function bootstrap() {
     }),
   );
 
+  // ---- Bài trình chiếu ----
+  const decks = new DeckStore(db);
+  /** Ảnh thư viện cho slide: thu nhỏ tối đa 1920 px, giữ trong bộ nhớ đệm nhỏ. */
+  const slideImages = new Map<string, SlideImage>();
+  const slideImage = (libraryId: string): SlideImage => {
+    const hit = slideImages.get(libraryId);
+    if (hit) return hit;
+    const it = library.get(libraryId);
+    if (it.kind !== 'image') throw new Error('Học liệu này không phải ảnh.');
+    let img = nativeImage.createFromPath(library.filePath(it.id));
+    if (img.isEmpty()) throw new Error('Không đọc được ảnh.');
+    const sz = img.getSize();
+    if (sz.width > 1920 || sz.height > 1920) img = img.resize(sz.width >= sz.height ? { width: 1920 } : { height: 1920 });
+    const out = img.getSize();
+    const png = it.fileName.toLowerCase().endsWith('.png');
+    const v: SlideImage = { data: png ? img.toDataURL() : `data:image/jpeg;base64,${img.toJPEG(88).toString('base64')}`, widthPx: out.width, heightPx: out.height };
+    if (slideImages.size > 40) slideImages.delete(slideImages.keys().next().value!);
+    slideImages.set(libraryId, v);
+    return v;
+  };
+  const deckImages = (deck: Deck) => {
+    const m = new Map<string, string>();
+    for (const sl of deck.slides)
+      if (sl.imageId && !m.has(sl.imageId))
+        try {
+          m.set(sl.imageId, slideImage(sl.imageId).data);
+        } catch {
+          /* ảnh đã bị xóa khỏi thư viện: slide hiện "Không tải được ảnh" */
+        }
+    return m;
+  };
+  ipcMain.handle('decks:list', safe(() => decks.list()));
+  ipcMain.handle('decks:get', safe((id: unknown) => decks.get(id)));
+  ipcMain.handle('decks:save', safe((id: unknown, deck: unknown) => decks.save(id, deck)));
+  ipcMain.handle('decks:delete', safe((id: unknown) => decks.delete(id)));
+  ipcMain.handle(
+    'decks:fromLesson',
+    safe((lessonId: unknown) => {
+      const l = store.getLesson(str(lessonId, 64));
+      if (!l) throw new Error('Không tìm thấy giáo án.');
+      return deckFromLesson(l.content, { subject: l.subject, grade: l.grade });
+    }),
+  );
+  ipcMain.handle('slides:image', safe((libraryId: unknown) => slideImage(str(libraryId, 64)).data));
+  ipcMain.handle(
+    'decks:exportPptx',
+    safe(async (input: unknown) => {
+      const deck = deckSchema.parse(input);
+      const r = await dialog.showSaveDialog(win!, { title: 'Lưu PowerPoint', defaultPath: `${safeFileName(deck.title, 'bai-trinh-chieu')}.pptx`, filters: [{ name: 'PowerPoint', extensions: ['pptx'] }] });
+      if (r.canceled || !r.filePath) return null;
+      const out = await withSlideStage(exporter.katexCss(), (measure) =>
+        buildPptx(
+          deck,
+          (sl, i) => slideHtml(sl, deck.theme, { number: i + 1, total: deck.slides.length, imageSrc: sl.imageId ? (deckImages({ ...deck, slides: [sl] }).get(sl.imageId) ?? null) : null }),
+          measure,
+          async (sl) => {
+            try {
+              return sl.imageId ? slideImage(sl.imageId) : null;
+            } catch {
+              return null;
+            }
+          },
+        ),
+      );
+      await writeFile(r.filePath, out.data);
+      exported.add(r.filePath);
+      return { path: r.filePath, mathImages: out.mathImages, warnings: out.warnings };
+    }),
+  );
+  ipcMain.handle(
+    'decks:exportPdf',
+    safe(async (input: unknown) => {
+      const deck = deckSchema.parse(input);
+      const r = await dialog.showSaveDialog(win!, { title: 'Lưu PDF', defaultPath: `${safeFileName(deck.title, 'bai-trinh-chieu')}.pdf`, filters: [{ name: 'Tài liệu PDF', extensions: ['pdf'] }] });
+      if (r.canceled || !r.filePath) return null;
+      await writeFile(r.filePath, await printPdf(deckPrintHtml(deck, exporter.katexCss(), deckImages(deck))));
+      exported.add(r.filePath);
+      return { path: r.filePath };
+    }),
+  );
+
   const theme = db.get<string>('pref.theme');
   if (theme === 'dark' || theme === 'light' || theme === 'system') nativeTheme.themeSource = theme;
 
@@ -399,12 +483,7 @@ let printQueue: Promise<unknown> = Promise.resolve();
 let printSessionReady = false;
 const printPdf: PdfPrinter = (html, footerTemplate) => {
   const job = printQueue.then(async () => {
-    const ses = session.fromPartition('edu-print');
-    if (!printSessionReady) {
-      ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|data):/i.test(d.url) }));
-      ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
-      printSessionReady = true;
-    }
+    const ses = isolatedSession();
     const tmp = await tempHtml(app.getPath('temp'), html);
     const pw = new BrowserWindow({
       show: false,
@@ -421,9 +500,9 @@ const printPdf: PdfPrinter = (html, footerTemplate) => {
         pageSize: 'A4',
         printBackground: true,
         preferCSSPageSize: true,
-        displayHeaderFooter: true,
+        displayHeaderFooter: !!footerTemplate,
         headerTemplate: '<span></span>',
-        footerTemplate,
+        footerTemplate: footerTemplate ?? '<span></span>',
         generateTaggedPDF: true,
       });
       return new Uint8Array(pdf);
@@ -435,6 +514,79 @@ const printPdf: PdfPrinter = (html, footerTemplate) => {
   printQueue = job.catch(() => undefined);
   return job;
 };
+
+/** Phiên trình duyệt riêng cho in/đo: chặn mọi yêu cầu mạng và quyền. */
+function isolatedSession() {
+  const ses = session.fromPartition('edu-print');
+  if (!printSessionReady) {
+    ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|data):/i.test(d.url) }));
+    ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
+    printSessionReady = true;
+  }
+  return ses;
+}
+
+/**
+ * Cửa sổ dựng ngoài màn hình (offscreen) để đo bố cục slide (toạ độ CSS của khung 1920×1080, không phụ thuộc kích thước cửa sổ)
+ * và chụp ảnh công thức: mỗi vùng được dịch về góc trên-trái và phóng tối đa 2× vừa khung nhìn, rồi cắt từ khung hình paint.
+ */
+async function withSlideStage<T>(katexCss: string, fn: (measure: (html: string) => Promise<MeasuredBox[]>) => Promise<T>): Promise<T> {
+  const job = printQueue.then(async () => {
+    const tmp = await tempHtml(app.getPath('temp'), slideStageHtml(katexCss));
+    const sw = new BrowserWindow({
+      show: false,
+      width: 1920,
+      height: 1080,
+      useContentSize: true,
+      webPreferences: { session: isolatedSession(), offscreen: true, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
+    });
+    const settle = 'document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50)))))';
+    const frame = () =>
+      new Promise<Electron.NativeImage>((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error('Không dựng được hình công thức (hết thời gian chờ).')), 10000);
+        sw.webContents.once('paint', (_e, _dirty, img) => {
+          clearTimeout(t);
+          resolve(img);
+        });
+        sw.webContents.invalidate();
+      });
+    try {
+      sw.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      sw.webContents.on('will-navigate', (e) => e.preventDefault());
+      sw.webContents.setFrameRate(30);
+      await sw.loadFile(tmp.path);
+      const measure = async (html: string): Promise<MeasuredBox[]> => {
+        await sw.webContents.executeJavaScript(
+          `(() => { const r = document.getElementById('root'); r.style.transform = 'none'; r.style.transformOrigin = '0 0'; r.innerHTML = ${JSON.stringify(html)}; return ${settle}; })()`,
+          true,
+        );
+        const boxes = (await sw.webContents.executeJavaScript(MEASURE_JS, true)) as MeasuredBox[];
+        for (const box of boxes) {
+          if (!box.math) continue;
+          const b = box.tight ?? box;
+          if (b.w < 1 || b.h < 1) continue;
+          const view = (await sw.webContents.executeJavaScript(
+            `(() => { const vw = window.innerWidth, vh = window.innerHeight; const s = Math.min(2, vw / ${b.w}, vh / ${b.h});
+              document.getElementById('root').style.transform = 'translate(' + (-${b.x} * s) + 'px,' + (-${b.y} * s) + 'px) scale(' + s + ')';
+              return ${settle}.then(() => ({ vw, s })); })()`,
+            true,
+          )) as { vw: number; s: number };
+          const img = await frame();
+          const px = img.getSize().width / view.vw; // điểm ảnh khung hình trên 1 px CSS khung nhìn
+          const crop = img.crop({ x: 0, y: 0, width: Math.min(img.getSize().width, Math.ceil(b.w * view.s * px)), height: Math.min(img.getSize().height, Math.ceil(b.h * view.s * px)) });
+          if (!crop.isEmpty()) box.png = new Uint8Array(crop.toPNG());
+        }
+        return boxes;
+      };
+      return await fn(measure);
+    } finally {
+      sw.destroy();
+      await tmp.cleanup();
+    }
+  });
+  printQueue = job.catch(() => undefined);
+  return job;
+}
 
 function createWindow() {
   win = new BrowserWindow({

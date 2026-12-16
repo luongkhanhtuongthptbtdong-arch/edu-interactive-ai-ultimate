@@ -22,8 +22,8 @@ import type { ContentStore } from './content-store.js';
 export const EXPORT_FORMATS = ['docx', 'pdf', 'html'] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
-/** In HTML → PDF; trong ứng dụng là cửa sổ Chromium ẩn của Electron (xem main.ts). */
-export type PdfPrinter = (html: string, footerTemplate: string) => Promise<Uint8Array>;
+/** In HTML → PDF; trong ứng dụng là cửa sổ Chromium ẩn của Electron (xem main.ts). Không có chân trang → không in đầu/chân trang. */
+export type PdfPrinter = (html: string, footerTemplate?: string) => Promise<Uint8Array>;
 
 export const examRequestSchema = z.object({
   /** Nguồn câu hỏi: môn + lớp trong ngân hàng cục bộ. */

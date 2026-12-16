@@ -2,7 +2,7 @@
 
 Nền tảng AI tương tác dành cho giáo viên phổ thông — ứng dụng Windows 10/11 (64-bit) với hệ thống bản quyền tập trung do một chủ sở hữu duy nhất (Super Admin) quản lý.
 
-> **Trạng thái hiện tại: Giai đoạn 1 (Nền tảng) đã hoàn thành và kiểm thử.** Các phân hệ AI, ngân hàng câu hỏi, lớp học tương tác, Toán học, xuất tài liệu, PowerPoint Add-in, SCORM **chưa được triển khai** — xem [PROJECT_STATUS.md](PROJECT_STATUS.md). Ứng dụng hiển thị trung thực trạng thái này, không có nút giả.
+> **Trạng thái hiện tại: Giai đoạn 1–4 đã lập trình và kiểm thử** (nền tảng & bản quyền; AI soạn giáo án/câu hỏi — mới thử với máy AI giả lập; thư viện học liệu, OCR, công cụ Toán; xuất Word/PDF/HTML5, tạo đề theo ma trận, thiết kế & trình chiếu, xuất PowerPoint). Lớp học tương tác, quản lý lớp/thống kê, PowerPoint Add-in, SCORM **chưa được triển khai** — xem [PROJECT_STATUS.md](PROJECT_STATUS.md). Ứng dụng hiển thị trung thực trạng thái này, không có nút giả.
 
 ## Cấu trúc
 
@@ -18,7 +18,8 @@ packages/
   database/           Migration PostgreSQL, pool, transaction
   ai-engine/          Gateway OpenAI/Gemini, schema giáo án/câu hỏi/ảnh → bài toán, kiểm tra nhất quán
   math-engine/        Phân tích biểu thức, đồ thị, giải phương trình bằng phân số chính xác
-  ui, document-export, scorm   (các giai đoạn sau)
+  document-export/    LaTeX → OMML, DOCX, HTML/PDF, tạo đề theo ma trận, giáo án, slide
+  scorm               (Giai đoạn 6)
 docs/                 Tài liệu kiến trúc, triển khai, build, bản quyền, hướng dẫn sử dụng
 scripts/              Sinh cặp khóa ký bản quyền
 tests/e2e/            Kiểm thử E2E ứng dụng Electron thật
@@ -43,11 +44,12 @@ pnpm dev:desktop                       # mở ứng dụng Electron (Vite HMR)
 ```bash
 pnpm typecheck      # tsc cho mọi package
 pnpm lint           # ESLint
-pnpm build          # build server + desktop (kèm worker OCR + lõi WASM vào apps/desktop/ocr-dist)
+pnpm build          # build server + desktop (kèm worker OCR + lõi WASM vào apps/desktop/ocr-dist, CSS KaTeX nhúng phông vào export-dist)
 pnpm test           # Vitest: unit + tích hợp API trên PostgreSQL thật (CSDL test: TEST_DATABASE_URL)
 pnpm test:e2e:desktop   # E2E Electron (cần server đang chạy + Super Admin; Linux dùng xvfb-run)
-pnpm test:e2e:ai        # E2E AI + pnpm test:e2e:phase3 — server chạy với OPENAI_BASE_URL=http://127.0.0.1:8799/v1
+pnpm test:e2e:ai        # E2E AI + pnpm test:e2e:phase3 / phase4 — server chạy với OPENAI_BASE_URL=http://127.0.0.1:8799/v1
                         #   và máy AI giả lập: node tests/e2e/mock-ai-server.mjs 8799 (CHỈ dùng kiểm thử)
+# Tuỳ chọn: cài LibreOffice (soffice) để test DOCX chạy kiểm tra mở tệp thật; poppler-utils (pdftotext/pdfinfo) cho E2E Giai đoạn 4.
 ```
 
 ## Tài liệu

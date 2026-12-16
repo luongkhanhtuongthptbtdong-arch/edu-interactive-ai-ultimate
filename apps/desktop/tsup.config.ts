@@ -10,7 +10,7 @@ export default defineConfig([
     target: 'node22',
     external: ['electron'],
     // Gộp mã workspace, sql.js và tesseract.js vào bundle để bản đóng gói không phụ thuộc node_modules của monorepo.
-    noExternal: [/^@edu\//, 'sql.js', 'tesseract.js'],
+    noExternal: [/^@edu\//, 'sql.js', 'tesseract.js', 'pptxgenjs'],
     clean: true,
     sourcemap: false,
   },

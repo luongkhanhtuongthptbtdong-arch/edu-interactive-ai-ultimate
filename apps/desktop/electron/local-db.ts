@@ -54,6 +54,13 @@ export class LocalDb {
         CREATE VIRTUAL TABLE IF NOT EXISTS library_fts USING fts4(body);`);
       v = 3;
     }
+    if (v < 4) {
+      // Giai đoạn 4: bài trình chiếu (nội dung slide lưu JSON đã kiểm tra bằng deckSchema).
+      this.db.run(`CREATE TABLE IF NOT EXISTS decks (
+          id TEXT PRIMARY KEY, title TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '', grade INTEGER,
+          slide_count INTEGER NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);`);
+      v = 4;
+    }
     this.setMeta('schema_version', String(v));
     this.flush();
   }
