@@ -115,6 +115,14 @@ export class ContentStore {
       total: this.db.all<{ n: number }>('SELECT count(*) n FROM questions')[0]?.n ?? 0,
     };
   }
+  /** Số câu theo dạng × chương × mức độ cho một môn/lớp (để lập ma trận đề). */
+  questionStats(subject: unknown, grade: unknown) {
+    const f = z.object({ subject: z.string().trim().min(1).max(80), grade: z.number().int().min(1).max(12) }).parse({ subject, grade });
+    return this.db.all<{ type: string; chapter: string; level: string; n: number }>(
+      'SELECT type, chapter, level, count(*) n FROM questions WHERE subject = ? AND grade = ? GROUP BY type, chapter, level ORDER BY chapter, type, level',
+      [f.subject, f.grade],
+    );
+  }
   saveQuestions(items: unknown) {
     const list = z.array(questionSaveSchema).max(2000).parse(items);
     const t = now();

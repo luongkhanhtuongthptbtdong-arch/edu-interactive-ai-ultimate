@@ -139,12 +139,13 @@ export class AiService {
     const fb = s.fallback_provider ? await this.provider(s.fallback_provider) : null;
     await this.checkQuota(userId, s);
     const modelOf = (p: ProviderId) => (p === 'openai' ? s.openai_model : s.gemini_model);
-    const logs: Promise<unknown>[] = [];
+    // Ghi nhật ký tuần tự để id tăng đúng thứ tự các lần thử (chính → dự phòng); lỗi ghi không chặn kết quả AI.
+    let logs: Promise<unknown> = Promise.resolve();
     const gw = new AiGateway({
       primary: { provider: primary, model: modelOf(primary.id) },
       fallback: fb ? { provider: fb, model: modelOf(fb.id) } : null,
       onAttempt: ({ provider, model, error, result }) => {
-        logs.push(
+        logs = logs.then(() =>
           this.ctx.db.query(
             `INSERT INTO ai_usage (request_id, user_id, feature, provider, model, input_tokens, output_tokens, cost_usd, success, error_code, latency_ms)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
@@ -152,14 +153,14 @@ export class AiService {
               requestId, userId, feature, provider, result?.model ?? model, result?.inputTokens ?? 0, result?.outputTokens ?? 0,
               result ? this.cost(s, model, result.inputTokens, result.outputTokens) : 0, !!result, error?.code ?? null, result?.latencyMs ?? null,
             ],
-          ),
+          ).catch((e: unknown) => console.error('[ai_usage] ghi nhật ký thất bại:', (e as Error).message)),
         );
       },
     });
     try {
       return await gw.generate({ ...req, temperature: req.temperature ?? Number(s.temperature), maxOutputTokens: s.max_output_tokens });
     } finally {
-      await Promise.allSettled(logs);
+      await logs;
     }
   }
 

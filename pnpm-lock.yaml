@@ -38,6 +38,9 @@ importers:
       '@edu/ai-engine':
         specifier: workspace:*
         version: link:../../packages/ai-engine
+      '@edu/document-export':
+        specifier: workspace:*
+        version: link:../../packages/document-export
       '@edu/license':
         specifier: workspace:*
         version: link:../../packages/license
@@ -193,6 +196,21 @@ importers:
       '@types/pg':
         specifier: ^8.15.0
         version: 8.23.1
+
+  packages/document-export:
+    dependencies:
+      '@edu/ai-engine':
+        specifier: workspace:*
+        version: link:../ai-engine
+      jszip:
+        specifier: ^3.10.2
+        version: 3.10.2
+      katex:
+        specifier: ^0.19.1
+        version: 0.19.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/license:
     dependencies:

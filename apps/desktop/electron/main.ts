@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { copyFile, readFile, stat, writeFile } from 'node:fs/promises';
-import { app, BrowserWindow, dialog, ipcMain, shell, nativeTheme, nativeImage, Menu } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, nativeTheme, nativeImage, Menu, session } from 'electron';
 import { ZodError } from 'zod';
 import { LocalDb } from './local-db.js';
 import { SecureStore } from './secure-store.js';
@@ -13,6 +13,7 @@ import { ContentStore } from './content-store.js';
 import { extractDocument } from './doc-extract.js';
 import { LIBRARY_KINDS, LibraryStore } from './library-store.js';
 import { OCR_LANGS, OcrService, type OcrLang } from './ocr.js';
+import { EXPORT_FORMATS, ExportService, safeFileName, tempHtml, type ExportFormat, type PdfPrinter } from './export-service.js';
 
 const isDev = !app.isPackaged && !!process.env.VITE_DEV_SERVER_URL;
 const resourcesDir = app.isPackaged ? process.resourcesPath : join(__dirname, '..', 'resources');
@@ -329,6 +330,58 @@ async function bootstrap() {
     }),
   );
 
+  // ---- Xuất Word / PDF / HTML ----
+  const exporter = new ExportService(store, app.isPackaged ? join(process.resourcesPath, 'export') : join(__dirname, '..', 'export-dist'), printPdf);
+  /** Chỉ mở/hiện trong thư mục những tệp chính ứng dụng vừa xuất. */
+  const exported = new Set<string>();
+  ipcMain.handle('questions:stats', safe((subject: unknown, grade: unknown) => store.questionStats(subject, grade)));
+  ipcMain.handle('export:examPlan', safe((input: unknown) => exporter.planExam(input)));
+  ipcMain.handle(
+    'export:examBuild',
+    safe(async (input: unknown) => {
+      const r = await dialog.showOpenDialog(win!, { title: 'Chọn thư mục lưu đề và đáp án', properties: ['openDirectory', 'createDirectory'] });
+      if (r.canceled || !r.filePaths[0]) return null;
+      const out = await exporter.exportExam(input, r.filePaths[0]);
+      exported.add(out.dir);
+      out.files.forEach((f) => exported.add(f));
+      return out;
+    }),
+  );
+  ipcMain.handle(
+    'export:lesson',
+    safe(async (id: unknown, format: unknown) => {
+      const fmt = EXPORT_FORMATS.includes(format as ExportFormat) ? (format as ExportFormat) : null;
+      if (!fmt) throw new Error('Định dạng xuất không hợp lệ.');
+      const { doc, title } = exporter.lessonDoc(str(id, 64));
+      const labels: Record<ExportFormat, string> = { docx: 'Tài liệu Word', pdf: 'Tài liệu PDF', html: 'Trang web HTML5' };
+      const r = await dialog.showSaveDialog(win!, { title: 'Lưu giáo án', defaultPath: `${safeFileName(`Giao an - ${title}`)}.${fmt}`, filters: [{ name: labels[fmt], extensions: [fmt] }] });
+      if (r.canceled || !r.filePath) return null;
+      const out = await exporter.render(doc, fmt);
+      await writeFile(r.filePath, out.data);
+      exported.add(r.filePath);
+      return { path: r.filePath, warnings: out.warnings };
+    }),
+  );
+  ipcMain.handle(
+    'export:open',
+    safe(async (p: unknown) => {
+      const f = str(p, 4000);
+      if (!exported.has(f)) throw new Error('Chỉ mở được tệp vừa xuất.');
+      const err = await shell.openPath(f);
+      if (err) throw new Error(err);
+      return true;
+    }),
+  );
+  ipcMain.handle(
+    'export:reveal',
+    safe((p: unknown) => {
+      const f = str(p, 4000);
+      if (!exported.has(f)) throw new Error('Chỉ mở được tệp vừa xuất.');
+      shell.showItemInFolder(f);
+      return true;
+    }),
+  );
+
   const theme = db.get<string>('pref.theme');
   if (theme === 'dark' || theme === 'light' || theme === 'system') nativeTheme.themeSource = theme;
 
@@ -337,6 +390,51 @@ async function bootstrap() {
   setInterval(() => void checkIn(), CHECKIN_INTERVAL_MS).unref();
   app.on('before-quit', () => db.close());
 }
+
+/**
+ * HTML → PDF bằng cửa sổ Chromium ẩn: phiên riêng (partition) chặn mọi yêu cầu mạng, không preload, sandbox,
+ * HTML có CSP cấm script. Chạy tuần tự để không mở nhiều cửa sổ cùng lúc.
+ */
+let printQueue: Promise<unknown> = Promise.resolve();
+let printSessionReady = false;
+const printPdf: PdfPrinter = (html, footerTemplate) => {
+  const job = printQueue.then(async () => {
+    const ses = session.fromPartition('edu-print');
+    if (!printSessionReady) {
+      ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|data):/i.test(d.url) }));
+      ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
+      printSessionReady = true;
+    }
+    const tmp = await tempHtml(app.getPath('temp'), html);
+    const pw = new BrowserWindow({
+      show: false,
+      width: 900,
+      height: 1200,
+      webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
+    });
+    try {
+      pw.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      pw.webContents.on('will-navigate', (e) => e.preventDefault());
+      await pw.loadFile(tmp.path);
+      await pw.webContents.executeJavaScript('document.fonts.ready.then(() => document.fonts.size)', true);
+      const pdf = await pw.webContents.printToPDF({
+        pageSize: 'A4',
+        printBackground: true,
+        preferCSSPageSize: true,
+        displayHeaderFooter: true,
+        headerTemplate: '<span></span>',
+        footerTemplate,
+        generateTaggedPDF: true,
+      });
+      return new Uint8Array(pdf);
+    } finally {
+      pw.destroy();
+      await tmp.cleanup();
+    }
+  });
+  printQueue = job.catch(() => undefined);
+  return job;
+};
 
 function createWindow() {
   win = new BrowserWindow({

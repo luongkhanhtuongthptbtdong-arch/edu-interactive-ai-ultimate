@@ -44,6 +44,15 @@ export interface ImageProblemResponse {
   meta: { provider: string; model: string; inputTokens: number; outputTokens: number; latencyMs: number };
 }
 
+export interface ExamRequest { subject: string; grade: number; spec: import('@edu/document-export').ExamSpec }
+export interface ExamPlanSummary {
+  shortages: { part: number; type: string; chapter: string; level: string; needed: number; available: number }[];
+  issues: { severity: 'error' | 'warning'; message: string; questionId?: string }[];
+  totalPoints: number;
+  questionCount: number;
+  bankSize: number;
+}
+
 export interface EduBridge {
   library: {
     list(filter?: { q?: string; kind?: LibraryKind; subject?: string; grade?: number }): Promise<Local<LibraryItem[]>>;
@@ -81,6 +90,14 @@ export interface EduBridge {
     delete(ids: string[]): Promise<Local<void>>;
     exportFile(filter?: unknown): Promise<Local<{ path: string; count: number } | null>>;
     importFile(): Promise<Local<{ imported: number; errors: { index: number; message: string }[] } | null>>;
+    stats(subject: string, grade: number): Promise<Local<{ type: string; chapter: string; level: string; n: number }[]>>;
+  };
+  exports: {
+    examPlan(input: ExamRequest): Promise<Local<ExamPlanSummary>>;
+    examBuild(input: ExamRequest & { formats: ('docx' | 'pdf')[] }): Promise<Local<{ dir: string; files: string[]; warnings: string[] } | null>>;
+    lesson(id: string, format: 'docx' | 'pdf' | 'html'): Promise<Local<{ path: string; warnings: string[] } | null>>;
+    open(path: string): Promise<Local<boolean>>;
+    reveal(path: string): Promise<Local<boolean>>;
   };
   appInfo(): Promise<AppInfo>;
   setServerUrl(url: string): Promise<{ ok: boolean; url?: string; message?: string }>;

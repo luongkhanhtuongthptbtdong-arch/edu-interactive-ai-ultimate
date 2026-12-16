@@ -7,9 +7,9 @@
   "author": "EDU INTERACTIVE",
   "main": "dist-electron/main.cjs",
   "scripts": {
-    "dev": "node scripts/prepare-ocr.mjs && node scripts/dev.mjs",
+    "dev": "node scripts/prepare-ocr.mjs && node scripts/prepare-export.mjs && node scripts/dev.mjs",
     "build:renderer": "vite build",
-    "build:electron": "node scripts/prepare-ocr.mjs && tsup",
+    "build:electron": "node scripts/prepare-ocr.mjs && node scripts/prepare-export.mjs && tsup",
     "build": "pnpm run build:renderer && pnpm run build:electron",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.electron.json",
     "start": "electron .",
@@ -18,8 +18,9 @@
   },
   "devDependencies": {
     "@edu/ai-engine": "workspace:*",
-    "@edu/math-engine": "workspace:*",
+    "@edu/document-export": "workspace:*",
     "@edu/license": "workspace:*",
+    "@edu/math-engine": "workspace:*",
     "@edu/shared": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@tesseract.js-data/eng": "^1.0.0",

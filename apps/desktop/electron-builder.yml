@@ -18,6 +18,9 @@ extraResources:
   # OCR ngoại tuyến: worker + lõi Tesseract WASM + dữ liệu tiếng Việt/Anh (ngoài asar để worker_threads nạp được)
   - from: ocr-dist
     to: ocr
+  # Xuất HTML/PDF: CSS KaTeX nhúng phông (hiển thị công thức không cần mạng)
+  - from: export-dist
+    to: export
 asar: true
 npmRebuild: false
 win:

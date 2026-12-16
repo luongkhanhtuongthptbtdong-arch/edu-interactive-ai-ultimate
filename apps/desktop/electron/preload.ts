@@ -37,6 +37,14 @@ contextBridge.exposeInMainWorld('edu', {
     delete: (ids: string[]) => ipcRenderer.invoke('questions:delete', ids),
     exportFile: (filter?: unknown) => ipcRenderer.invoke('questions:export', filter),
     importFile: () => ipcRenderer.invoke('questions:import'),
+    stats: (subject: string, grade: number) => ipcRenderer.invoke('questions:stats', subject, grade),
+  },
+  exports: {
+    examPlan: (input: unknown) => ipcRenderer.invoke('export:examPlan', input),
+    examBuild: (input: unknown) => ipcRenderer.invoke('export:examBuild', input),
+    lesson: (id: string, format: 'docx' | 'pdf' | 'html') => ipcRenderer.invoke('export:lesson', id, format),
+    open: (path: string) => ipcRenderer.invoke('export:open', path),
+    reveal: (path: string) => ipcRenderer.invoke('export:reveal', path),
   },
   library: {
     list: (filter?: unknown) => ipcRenderer.invoke('library:list', filter),
