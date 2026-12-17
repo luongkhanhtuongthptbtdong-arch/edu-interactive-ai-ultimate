@@ -49,6 +49,9 @@ contextBridge.exposeInMainWorld('edu', {
     exportPptx: (deck: unknown) => ipcRenderer.invoke('decks:exportPptx', deck),
     exportPdf: (deck: unknown) => ipcRenderer.invoke('decks:exportPdf', deck),
   },
+  scorm: {
+    build: (input: unknown) => ipcRenderer.invoke('scorm:build', input),
+  },
   exports: {
     examPlan: (input: unknown) => ipcRenderer.invoke('export:examPlan', input),
     examBuild: (input: unknown) => ipcRenderer.invoke('export:examBuild', input),

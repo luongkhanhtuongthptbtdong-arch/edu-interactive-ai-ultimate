@@ -3,7 +3,7 @@ import { basename, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { copyFile, readFile, stat, writeFile } from 'node:fs/promises';
 import { app, BrowserWindow, dialog, ipcMain, shell, nativeTheme, nativeImage, Menu, session } from 'electron';
-import { ZodError } from 'zod';
+import { z, ZodError } from 'zod';
 import { LocalDb } from './local-db.js';
 import { SecureStore } from './secure-store.js';
 import { ApiClient, validateServerUrl } from './api-client.js';
@@ -16,6 +16,8 @@ import { OCR_LANGS, OcrService, type OcrLang } from './ocr.js';
 import { EXPORT_FORMATS, ExportService, safeFileName, tempHtml, type ExportFormat, type PdfPrinter } from './export-service.js';
 import { deckFromLesson, deckPrintHtml, deckSchema, slideHtml, slideStageHtml, type Deck } from '@edu/document-export';
 import { DeckStore } from './deck-store.js';
+import { buildScorm, SCORM_VERSIONS } from '@edu/scorm';
+import { loadScormAssets } from '@edu/scorm/node';
 import { LiveSocket } from './live-socket.js';
 import { buildPptx, MEASURE_JS, type MeasuredBox, type SlideImage } from './slides-export.js';
 
@@ -501,6 +503,48 @@ async function bootstrap() {
       await writeFile(r.filePath, await printPdf(deckPrintHtml(deck, exporter.katexCss(), deckImages(deck))));
       exported.add(r.filePath);
       return { path: r.filePath };
+    }),
+  );
+
+  // ---- Gói SCORM (eLearning) ----
+  const scormRequestSchema = z.object({
+    version: z.enum(SCORM_VERSIONS),
+    title: z.string().trim().min(1).max(200),
+    description: z.string().trim().max(1000).default(''),
+    deckId: z.string().min(1).max(64).nullable(),
+    questionIds: z.array(z.string().min(1).max(64)).max(100),
+    quizTitle: z.string().trim().min(1).max(200).default('Bài kiểm tra'),
+    passPercent: z.number().int().min(0).max(100),
+    showAnswers: z.boolean(),
+    allowRetry: z.boolean(),
+    /** Điểm từng câu (theo id); thiếu thì dùng điểm lưu trong câu hoặc 1. */
+    points: z.record(z.string(), z.number().min(0).max(100)).default({}),
+  });
+  ipcMain.handle(
+    'scorm:build',
+    safe(async (input: unknown) => {
+      const r = scormRequestSchema.parse(input);
+      const deck = r.deckId ? decks.get(r.deckId).deck : null;
+      const items = r.questionIds.length ? store.getQuestions(r.questionIds) : [];
+      const assets = loadScormAssets(exporter.katexCss(), join(app.isPackaged ? join(process.resourcesPath, 'export') : join(__dirname, '..', 'export-dist'), 'scorm'));
+      const out = await buildScorm(
+        {
+          version: r.version,
+          title: r.title,
+          description: r.description,
+          deck,
+          quiz: items.length
+            ? { title: r.quizTitle, passPercent: r.passPercent, showAnswers: r.showAnswers, allowRetry: r.allowRetry, questions: items.map((it) => ({ question: it.question, points: r.points[it.id] })) }
+            : null,
+        },
+        assets,
+        { images: deck ? deckImages(deck) : undefined },
+      );
+      const d = await dialog.showSaveDialog(win!, { title: 'Lưu gói SCORM', defaultPath: out.fileName, filters: [{ name: 'Gói SCORM (.zip)', extensions: ['zip'] }] });
+      if (d.canceled || !d.filePath) return null;
+      await writeFile(d.filePath, out.zip);
+      exported.add(d.filePath);
+      return { path: d.filePath, warnings: out.warnings, slideCount: out.slideCount, questionCount: out.questionCount, size: out.zip.byteLength };
     }),
   );
 

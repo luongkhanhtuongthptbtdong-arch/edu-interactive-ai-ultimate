@@ -3,13 +3,14 @@ import QRCode from 'qrcode';
 import {
   ArrowDown, ArrowUp, CheckCircle2, Eye, FileDown, Lock, Maximize2, Play, Plus, Radio, Square, Trash2, Users, X,
 } from 'lucide-react';
-import { revealAnswer, LEVEL_LABELS, QUESTION_LEVELS, QUESTION_TYPES, SUBJECTS, TYPE_LABELS, type Question, type QuestionLevel, type QuestionType } from '@edu/ai-engine';
-import { api, edu, type BankItem } from '../lib/bridge';
+import { revealAnswer, LEVEL_LABELS, TYPE_LABELS, type Question } from '@edu/ai-engine';
+import { api, edu } from '../lib/bridge';
 import type { ClassInfo, ResponseRow, SessionDetail, SessionQuestion, SessionSummary } from '../lib/live-types';
 import { Alert, Badge, Modal, PageHeader, Spinner } from '../components/ui';
 import { MathText } from '../components/MathText';
 import { QuestionView } from '../components/QuestionView';
 import { BarList } from '../components/BarList';
+import { BankBrowser } from '../components/BankBrowser';
 import { fmtDate } from '../lib/format';
 
 type View = { kind: 'list' } | { kind: 'create' } | { kind: 'control'; id: string };
@@ -20,6 +21,32 @@ export function LiveClassPage() {
   if (view.kind === 'create') return <CreateSession onCancel={() => setView({ kind: 'list' })} onCreated={(id) => setView({ kind: 'control', id })} />;
   if (view.kind === 'control') return <Control id={view.id} onBack={() => setView({ kind: 'list' })} />;
   return <SessionList onCreate={() => setView({ kind: 'create' })} onOpen={(id) => setView({ kind: 'control', id })} />;
+}
+
+/** Hướng dẫn cài PowerPoint Add-in (task pane do máy chủ trường phục vụ tại /addin/). */
+function PowerPointAddinHelp() {
+  const [server, setServer] = useState<string | null>(null);
+  useEffect(() => {
+    void edu().appInfo().then((i) => setServer(i.serverUrl));
+  }, []);
+  if (!server) return null;
+  const manifest = `${server.replace(/\/+$/, '')}/addin/manifest.xml`;
+  const https = server.startsWith('https://');
+  return (
+    <details className="card mb-4 text-sm" aria-label="Điều khiển từ PowerPoint">
+      <summary className="cursor-pointer font-semibold">Điều khiển phiên ngay trong PowerPoint (Add-in)</summary>
+      <div className="mt-2 space-y-1 text-slate-600 dark:text-slate-300">
+        <p>Add-in mở bảng điều khiển bên phải PowerPoint: mở/đóng/công bố câu hỏi, chèn slide mã vào lớp + QR, thêm câu hỏi và công thức vào slide.</p>
+        <p>Tệp manifest: <code className="select-all font-mono">{manifest}</code></p>
+        <ol className="list-decimal pl-5">
+          <li>PowerPoint trên web: Home → Add-ins → More Add-ins → My Add-ins → Upload My Add-in, chọn tệp manifest đã tải.</li>
+          <li>PowerPoint trên Windows: đặt manifest vào thư mục chia sẻ mạng, thêm vào File → Options → Trust Center → Trusted Add-in Catalogs, rồi Home → Add-ins → Advanced → Shared Folder.</li>
+          <li>Quản trị Microsoft 365 của trường có thể triển khai cho toàn bộ giáo viên (Integrated Apps).</li>
+        </ol>
+        {!https && <Alert kind="warn">Máy chủ hiện dùng {server.split(':')[0]}: PowerPoint chỉ nạp add-in qua HTTPS. Cần cấu hình HTTPS và PUBLIC_BASE_URL trên máy chủ (xem DEPLOYMENT.md).</Alert>}
+      </div>
+    </details>
+  );
 }
 
 function SessionList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (id: string) => void }) {
@@ -36,6 +63,7 @@ function SessionList({ onCreate, onOpen }: { onCreate: () => void; onOpen: (id: 
         actions={<button className="btn-primary" onClick={onCreate}><Plus className="h-4 w-4" /> Tạo phiên mới</button>}
       />
       {error && <div className="mb-4"><Alert kind="error">{error}</Alert></div>}
+      <PowerPointAddinHelp />
       {!rows ? <Spinner /> : rows.length === 0 ? (
         <div className="card text-sm text-slate-500">Chưa có phiên học nào. Bấm “Tạo phiên mới”, chọn câu hỏi từ ngân hàng rồi chiếu mã cho học sinh.</div>
       ) : (
@@ -173,62 +201,6 @@ function CreateSession({ onCancel, onCreated }: { onCancel: () => void; onCreate
         <BankBrowser pickedKeys={new Set(picked.map((p) => p.key))} onAdd={(items) => setPicked([...picked, ...items.map((it) => ({ key: it.id, question: it.question, points: null }))])} />
       </div>
     </div>
-  );
-}
-
-function BankBrowser({ pickedKeys, onAdd }: { pickedKeys: Set<string>; onAdd: (items: BankItem[]) => void }) {
-  const [subject, setSubject] = useState('');
-  const [grade, setGrade] = useState('');
-  const [type, setType] = useState<QuestionType | ''>('');
-  const [level, setLevel] = useState<QuestionLevel | ''>('');
-  const [q, setQ] = useState('');
-  const [items, setItems] = useState<BankItem[] | null>(null);
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      void edu()
-        .questions.list({ ...(subject ? { subject } : {}), ...(grade ? { grade: Number(grade) } : {}), ...(type ? { type } : {}), ...(level ? { level } : {}), ...(q.trim() ? { q: q.trim() } : {}) })
-        .then((r) => (r.ok ? (setItems(r.data), setError(null)) : setError(r.error.message)));
-    }, 200);
-    return () => clearTimeout(t);
-  }, [subject, grade, type, level, q]);
-  const avail = (items ?? []).filter((it) => !pickedKeys.has(it.id));
-  return (
-    <section className="card space-y-3" aria-label="Ngân hàng câu hỏi">
-      <h3 className="font-semibold">Ngân hàng câu hỏi</h3>
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
-        <select className="input" aria-label="Môn" value={subject} onChange={(e) => setSubject(e.target.value)}><option value="">Mọi môn</option>{SUBJECTS.map((s) => <option key={s}>{s}</option>)}</select>
-        <select className="input" aria-label="Lớp" value={grade} onChange={(e) => setGrade(e.target.value)}><option value="">Mọi khối</option>{Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>Lớp {i + 1}</option>)}</select>
-        <select className="input" aria-label="Dạng" value={type} onChange={(e) => setType(e.target.value as QuestionType | '')}><option value="">Mọi dạng</option>{QUESTION_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABELS[t]}</option>)}</select>
-        <select className="input" aria-label="Mức độ" value={level} onChange={(e) => setLevel(e.target.value as QuestionLevel | '')}><option value="">Mọi mức độ</option>{QUESTION_LEVELS.map((l) => <option key={l} value={l}>{LEVEL_LABELS[l]}</option>)}</select>
-        <input className="input" aria-label="Tìm câu hỏi" placeholder="Tìm…" value={q} onChange={(e) => setQ(e.target.value)} />
-      </div>
-      {error && <Alert kind="error">{error}</Alert>}
-      {!items ? <Spinner /> : avail.length === 0 ? <p className="text-sm text-slate-500">Không có câu hỏi phù hợp (thêm câu hỏi ở mục Ngân hàng câu hỏi).</p> : (
-        <>
-          <ul className="max-h-[28rem] space-y-1 overflow-y-auto">
-            {avail.map((it) => (
-              <li key={it.id}>
-                <label className="flex gap-2 rounded p-1.5 text-sm hover:bg-slate-50 dark:hover:bg-navy-800">
-                  <input type="checkbox" aria-label={`Chọn: ${it.question.stem.slice(0, 60)}`} checked={chosen.includes(it.id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, it.id] : chosen.filter((x) => x !== it.id))} />
-                  <span className="min-w-0">
-                    <MathText text={it.question.stem} />{' '}
-                    <Badge tone="navy">{TYPE_LABELS[it.question.type]}</Badge> <Badge tone="gold">{LEVEL_LABELS[it.question.level]}</Badge> <Badge>{it.subject} {it.grade}</Badge>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-          <div className="flex gap-2">
-            <button className="btn-primary" disabled={!chosen.length} onClick={() => { onAdd(avail.filter((it) => chosen.includes(it.id))); setChosen([]); }}>
-              <Plus className="h-4 w-4" /> Thêm {chosen.length} câu vào phiên
-            </button>
-            <button className="btn-ghost" onClick={() => setChosen(avail.map((it) => it.id))}>Chọn tất cả ({avail.length})</button>
-          </div>
-        </>
-      )}
-    </section>
   );
 }
 

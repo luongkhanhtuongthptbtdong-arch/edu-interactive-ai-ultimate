@@ -17,11 +17,19 @@ import { aiAdminRouter, aiRouter } from './routes/ai.js';
 import { classesRouter } from './routes/classes.js';
 import { liveStudentRouter, liveTeacherRouter } from './routes/live.js';
 import { statsRouter } from './routes/stats.js';
+import { mountAddin } from './routes/addin.js';
 
 /** Thư mục build ứng dụng web học sinh: cấu hình STUDENT_WEB_DIR hoặc apps/student-web/dist cạnh máy chủ. */
 export function resolveStudentWebDir(configured?: string): string | null {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const dir = configured ? path.resolve(configured) : path.resolve(here, '../../student-web/dist');
+  return existsSync(path.join(dir, 'index.html')) ? dir : null;
+}
+
+/** Thư mục build task pane PowerPoint: ADDIN_WEB_DIR hoặc apps/powerpoint-addin/dist cạnh máy chủ. */
+export function resolveAddinDir(configured?: string): string | null {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const dir = configured ? path.resolve(configured) : path.resolve(here, '../../powerpoint-addin/dist');
   return existsSync(path.join(dir, 'index.html')) ? dir : null;
 }
 
@@ -84,6 +92,8 @@ export function createApp(ctx: AppContext) {
       res.status(503).type('text/plain; charset=utf-8').send('Chưa cài ứng dụng web học sinh trên máy chủ: chạy "pnpm --filter @edu/student-web build" hoặc đặt STUDENT_WEB_DIR.'),
     );
   }
+  // PowerPoint Add-in (task pane Office.js + manifest).
+  mountAddin(app, ctx, resolveAddinDir(ctx.config.ADDIN_WEB_DIR));
   app.use((_req, _res, next) => next(notFound('Đường dẫn API không tồn tại.')));
   app.use(errorHandler);
   return app;

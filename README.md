@@ -11,7 +11,7 @@ apps/
   desktop/            Electron + React + TypeScript + Tailwind (ứng dụng giáo viên)
   server/             Node.js + Express 5 + TypeScript (API, xác thực, bản quyền, quản trị)
   student-web/        Trang web học sinh vào lớp trực tiếp (Vite + React + KaTeX, máy chủ phục vụ tại /join/)
-  powerpoint-addin/   (Giai đoạn 6) Office.js Add-in
+  powerpoint-addin/   PowerPoint Add-in Office.js (task pane React, máy chủ phục vụ tại /addin/, manifest /addin/manifest.xml)
 packages/
   shared/             Schema (zod), kiểu dữ liệu, danh sách phân hệ
   license/            Sinh mã, ký/kiểm tra lease Ed25519 (dùng chung server + desktop)
@@ -19,7 +19,7 @@ packages/
   ai-engine/          Gateway OpenAI/Gemini, schema giáo án/câu hỏi/ảnh → bài toán, kiểm tra nhất quán
   math-engine/        Phân tích biểu thức, đồ thị, giải phương trình bằng phân số chính xác
   document-export/    LaTeX → OMML, DOCX, HTML/PDF, tạo đề theo ma trận, giáo án, slide
-  scorm               (Giai đoạn 6)
+  scorm/              Đóng gói SCORM 1.2 / 2004 3rd Edition (manifest + XSD chuẩn, trình phát SCO tự chấm)
 docs/                 Tài liệu kiến trúc, triển khai, build, bản quyền, hướng dẫn sử dụng
 scripts/              Sinh cặp khóa ký bản quyền
 tests/e2e/            Kiểm thử E2E ứng dụng Electron thật
@@ -50,6 +50,8 @@ pnpm test:e2e:desktop   # E2E Electron (cần server đang chạy + Super Admin;
 pnpm test:e2e:ai        # E2E AI + pnpm test:e2e:phase3 / phase4 / phase5 — server chạy với OPENAI_BASE_URL=http://127.0.0.1:8799/v1
                         #   và máy AI giả lập: node tests/e2e/mock-ai-server.mjs 8799 (CHỈ dùng kiểm thử)
 # phase5 cần đã build apps/student-web (pnpm build) để máy chủ phục vụ /join/.
+pnpm test:e2e:phase6    # Desktop → gói SCORM + kiểm XSD; đặt MOODLE_URL/MOODLE_DIR để thử luôn trên Moodle thật (docs/DEPLOYMENT.md mục 11)
+pnpm test:e2e:addin     # Task pane PowerPoint với Office.js GIẢ LẬP (cần build apps/powerpoint-addin) — chưa phải PowerPoint thật
 # Mỗi lần chạy E2E đăng nhập nhiều lần: giới hạn 50 lần xác thực/15 phút/IP — chạy liên tiếp nhiều bộ thì khởi động lại server dev giữa các bộ.
 # Tuỳ chọn: cài LibreOffice (soffice) để test DOCX chạy kiểm tra mở tệp thật; poppler-utils (pdftotext/pdfinfo) cho E2E Giai đoạn 4.
 ```

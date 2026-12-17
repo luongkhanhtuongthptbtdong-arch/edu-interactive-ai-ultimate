@@ -21,6 +21,7 @@
     "@edu/document-export": "workspace:*",
     "@edu/license": "workspace:*",
     "@edu/math-engine": "workspace:*",
+    "@edu/scorm": "workspace:*",
     "@edu/shared": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@tesseract.js-data/eng": "^1.0.0",

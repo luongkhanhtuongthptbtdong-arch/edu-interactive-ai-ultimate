@@ -29,6 +29,10 @@ const envSchema = z.object({
   PUBLIC_BASE_URL: z.string().url().optional(),
   /** Thư mục bản build của ứng dụng web học sinh (apps/student-web/dist). Không đặt => không phục vụ trang /join. */
   STUDENT_WEB_DIR: z.string().optional(),
+  /** Thư mục bản build task pane PowerPoint (apps/powerpoint-addin/dist). Không đặt => dùng thư mục mặc định cạnh máy chủ nếu có. */
+  ADDIN_WEB_DIR: z.string().optional(),
+  /** GUID của PowerPoint Add-in trong manifest (giữ cố định giữa các lần cập nhật). */
+  ADDIN_ID: z.uuid().optional(),
   /** Số ngày giữ dữ liệu phiên học trực tiếp (bài làm, tên học sinh trong phiên) sau khi kết thúc. */
   STUDENT_DATA_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(365),
   /** Phiên đang mở quá số giờ này sẽ tự kết thúc. */

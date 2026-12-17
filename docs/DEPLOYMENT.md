@@ -98,3 +98,29 @@ SUPER_ADMIN_EMAIL=... SUPER_ADMIN_PASSWORD='MatKhauMoi2026' pnpm db:seed -- --re
 3. Học sinh kết nối WebSocket `/ws/live` cùng tên miền; nếu proxy/tường lửa chặn WebSocket, trang học sinh tự chuyển sang hỏi lại định kỳ 4 giây (vẫn dùng được, chậm hơn).
 4. **Giới hạn**: sự kiện thời gian thực nằm trong bộ nhớ một tiến trình ⇒ chỉ chạy **một** tiến trình máy chủ (không cân bằng tải nhiều instance) cho đến khi bổ sung kênh dùng chung (Redis/PostgreSQL LISTEN).
 5. Chính sách lưu trữ: `STUDENT_DATA_RETENTION_DAYS` (mặc định 365), `LIVE_SESSION_MAX_HOURS` (mặc định 12) — xem [DATA_POLICY.md](DATA_POLICY.md).
+
+## 11. PowerPoint Add-in (Office.js)
+1. Build task pane: `pnpm --filter @edu/powerpoint-addin build` (tạo `apps/powerpoint-addin/dist`). Máy chủ phục vụ tại `/addin/` (hoặc đặt `ADDIN_WEB_DIR`). Thiếu bản build ⇒ `/addin/` trả 503 kèm hướng dẫn.
+2. **Bắt buộc HTTPS** với chứng chỉ hợp lệ (PowerPoint từ chối add-in qua http): đặt `PUBLIC_BASE_URL=https://edu.truong.vn`. Manifest được sinh tại `https://edu.truong.vn/addin/manifest.xml`; nếu `PUBLIC_BASE_URL` trống hoặc là http, đường dẫn này trả 409 kèm lý do.
+3. Máy giáo viên cần mạng tới `appsforoffice.microsoft.com` (Office.js do Microsoft phục vụ, không được tự đóng gói).
+4. `ADDIN_ID` (GUID) giữ cố định giữa các lần cập nhật; đổi GUID ⇒ PowerPoint coi là add-in khác.
+5. Cài cho giáo viên: PowerPoint trên web — *Home → Add-ins → More Add-ins → My Add-ins → Upload My Add-in*; Windows — thư mục chia sẻ + *Trust Center → Trusted Add-in Catalogs*; cả trường — quản trị Microsoft 365 *Integrated Apps* (Centralized Deployment). Trang hướng dẫn: `/addin/help.html`.
+6. CSP của `/addin/` cho phép script từ `appsforoffice.microsoft.com` và cho nhúng (`frame-ancestors`) trong Office trên web (`*.officeapps.live.com`, `*.office.com`, `*.sharepoint.com`, …); các đường dẫn khác vẫn chặn nhúng.
+7. **Trạng thái kiểm thử**: task pane chỉ mới kiểm thử với Office.js giả lập; trước khi dùng rộng rãi hãy thử trên PowerPoint thật của trường. Nên kiểm tra manifest bằng `npx office-addin-manifest validate manifest.xml` (công cụ của Microsoft, cần Internet).
+
+## 12. Kiểm thử gói SCORM trên Moodle (tùy chọn, dành cho nhà phát triển)
+Gói SCORM do ứng dụng Desktop tạo ra đã được kiểm thử trên Moodle 4.5. Để tái hiện trên máy Linux có PHP 8.1+ (pgsql, intl, zip, gd, sodium) và PostgreSQL:
+```bash
+git clone --depth 1 --branch MOODLE_405_STABLE https://github.com/moodle/moodle /opt/lms/moodle
+mkdir -p /opt/lms/moodledata && chmod 777 /opt/lms/moodledata
+sudo -u postgres psql -c "CREATE DATABASE moodle OWNER edu ENCODING 'UTF8' TEMPLATE template0;"
+cd /opt/lms/moodle && php admin/cli/install.php --non-interactive --agree-license --lang=en \
+  --wwwroot=http://127.0.0.1:8090 --dataroot=/opt/lms/moodledata --dbtype=pgsql --dbhost=127.0.0.1 \
+  --dbname=moodle --dbuser=edu --dbpass=... --fullname="EDU SCORM Test" --shortname=edutest \
+  --adminuser=admin --adminpass='...' --adminemail=admin@example.invalid
+PHP_CLI_SERVER_WORKERS=6 php -S 127.0.0.1:8090 &      # chỉ để kiểm thử, không dùng cho sản xuất
+cd /path/to/edu-interactive
+MOODLE_URL=http://127.0.0.1:8090 MOODLE_DIR=/opt/lms/moodle pnpm test:e2e:phase6
+```
+Kịch bản dùng API PHP của Moodle (`tests/e2e/moodle/setup-scorm-course.php`) để tạo khóa học, học sinh và hoạt động SCORM từ tệp .zip, rồi Playwright đăng nhập như học sinh, làm bài và đọc dữ liệu Moodle lưu (`read-tracks.php`) + điểm sổ điểm.
+

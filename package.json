@@ -23,7 +23,9 @@
     "test:e2e:ai": "xvfb-run -a node tests/e2e/ai.e2e.cjs",
     "test:e2e:phase3": "xvfb-run -a node tests/e2e/phase3.e2e.cjs",
     "test:e2e:phase4": "xvfb-run -a node tests/e2e/phase4.e2e.cjs",
-    "test:e2e:phase5": "xvfb-run -a node tests/e2e/phase5.e2e.cjs"
+    "test:e2e:phase5": "xvfb-run -a node tests/e2e/phase5.e2e.cjs",
+    "test:e2e:phase6": "xvfb-run -a node tests/e2e/phase6-scorm.e2e.cjs",
+    "test:e2e:addin": "node tests/e2e/addin.e2e.cjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

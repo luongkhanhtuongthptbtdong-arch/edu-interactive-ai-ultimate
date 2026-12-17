@@ -108,6 +108,15 @@ export class ContentStore {
     const rows = this.db.all<QuestionRow>(`SELECT * FROM questions ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY updated_at DESC LIMIT 2000`, params);
     return rows.map(toQuestion);
   }
+  /** Lấy câu theo danh sách id, giữ đúng thứ tự yêu cầu; báo lỗi nếu có câu đã bị xóa. */
+  getQuestions(ids: unknown) {
+    const list = z.array(z.string().min(1).max(64)).min(1).max(100).parse(ids);
+    const rows = this.db.all<QuestionRow>(`SELECT * FROM questions WHERE id IN (${list.map(() => '?').join(',')})`, list);
+    const byId = new Map(rows.map((r) => [r.id, toQuestion(r)]));
+    const missing = list.filter((id) => !byId.has(id)).length;
+    if (missing) throw new Error(`${missing} câu hỏi đã chọn không còn trong ngân hàng.`);
+    return list.map((id) => byId.get(id)!);
+  }
   facets() {
     return {
       subjects: this.db.all<{ subject: string; n: number }>('SELECT subject, count(*) n FROM questions GROUP BY subject ORDER BY subject'),

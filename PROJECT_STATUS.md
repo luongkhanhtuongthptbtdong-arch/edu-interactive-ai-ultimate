@@ -12,7 +12,7 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 | 3 – Học liệu | **Hoàn thành phần lõi** — thư viện học liệu, OCR ngoại tuyến, ảnh → bài toán (AI, kiểm thử với giả lập), công cụ Toán. Chưa có: OCR PDF scan, nhận dạng chữ viết tay/công thức ngoại tuyến. |
 | 4 – Tài liệu | **Hoàn thành phần lõi** — Word (công thức OMML sửa được), PDF, HTML5, tạo đề theo ma trận nhiều mã đề + đáp án, thiết kế & trình chiếu slide, xuất PowerPoint. **Chưa mở thử trong Microsoft Word/PowerPoint** (chỉ kiểm bằng LibreOffice + Chromium). |
 | 5 – Lớp học tương tác | **Hoàn thành phần lõi** — trang web học sinh (QR/mã 6 số, không cài đặt), WebSocket thời gian thực, chấm tự động + chấm tay tự luận, quản lý lớp/học sinh, thống kê, chính sách lưu trữ/xóa dữ liệu. Đã kiểm thử E2E với Chromium giả lập điện thoại; **chưa thử trên điện thoại thật qua Wi-Fi trường** và chưa thử tải lớn (40+ học sinh đồng thời). |
-| 6 – PowerPoint & SCORM | ⬜ Chưa làm |
+| 6 – PowerPoint & SCORM | **Hoàn thành phần lõi** — gói SCORM 1.2 / 2004 3rd Edition (manifest hợp lệ theo XSD chính thức, **đã kiểm thử trên Moodle 4.5 thật**: điểm vào sổ điểm); PowerPoint Add-in Office.js (manifest XML + task pane riêng do máy chủ phục vụ). **Add-in chưa được thử trong Microsoft PowerPoint thật** (môi trường không có PowerPoint; kiểm thử dùng Office.js giả lập). |
 | 7 – Hoàn thiện | ⬜ Chưa làm |
 
 ## Giai đoạn 1 — chi tiết
@@ -116,7 +116,7 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 | Chạy trong **bản đóng gói** (tài nguyên `resources/export`) | ✅ | Smoke test bản `linux-unpacked`: xuất PPTX + PDF qua IPC thật |
 
 **Giới hạn trung thực của Giai đoạn 4:**
-- Công thức trong PowerPoint là ảnh (không sửa được bằng trình soạn phương trình). Thư viện `pptxgenjs` không hỗ trợ phương trình; muốn phương trình PowerPoint gốc cần Add-in Office.js (Giai đoạn 6). Không hỗ trợ MathType (không có giấy phép tích hợp).
+- Công thức trong PowerPoint là ảnh (không sửa được bằng trình soạn phương trình). Thư viện `pptxgenjs` không hỗ trợ phương trình; Office.js cũng chưa có API chèn phương trình gốc nên Add-in (Giai đoạn 6) chèn công thức dạng SVG. Không hỗ trợ MathType (không có giấy phép tích hợp).
 - OMML được kiểm tra bằng cấu trúc + LibreOffice 24.2; **chưa mở trong Microsoft Word** (môi trường không có Windows/Office).
 - Tạo đề chỉ **chọn và sắp xếp** câu đã có trong ngân hàng, không tự sinh hay sửa câu.
 - Câu ghép đôi/điền khuyết có thể đưa vào đề nhưng chưa theo cấu trúc chuẩn 2025 (không có trong cấu trúc 2025).
@@ -151,9 +151,38 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 - Chấm trả lời ngắn chỉ so khớp số/văn bản chuẩn hóa (không hiểu biểu thức tương đương như `x=2` và `2`): giáo viên sửa điểm khi cần.
 - Câu hỏi phiên là bản sao lúc tạo phiên; chưa có chế độ học sinh tự làm theo tốc độ riêng (chỉ giáo viên điều khiển từng câu).
 
+## Giai đoạn 6 — chi tiết
+| Chức năng | Trạng thái | Bằng chứng |
+|---|---|---|
+| `packages/scorm`: `imsmanifest.xml` SCORM 1.2 (`adlcp:masteryscore`) và SCORM 2004 3rd Edition (sequencing: `completionSetByContent`, mục tiêu chính `satisfiedByMeasure`), kèm XSD chính thức trong gói | ✅ | `packages/scorm/test/scorm.test.ts`: xmllint kiểm theo XSD (đã thử làm hỏng manifest ⇒ xmllint báo lỗi) |
+| Gói tự chứa: `index.html` (CSP chỉ cho tài nguyên trong gói), slide dựng sẵn từ bài trình chiếu (cùng HTML với bản xem trước), công thức KaTeX + phông nhúng, ảnh slide, câu hỏi biên dịch sẵn; tự luận bị loại kèm cảnh báo | ✅ | test |
+| Trình phát SCO (`assets/player.js`): tìm API LMS (cha/opener), xem slide, làm bài 5 dạng câu (chấm giống `grading.ts`), lưu tiến độ `suspend_data`/`location`, tiếp tục học, làm lại, xem lại; 1.2: `lesson_status`, `score.*`, `session_time` HHHH:MM:SS.SS, `interactions`; 2004: `completion_status`, `success_status`, `score.scaled`, `session_time` ISO 8601; mở ngoài LMS ⇒ báo "kết quả KHÔNG được ghi" | ✅ | test Chromium + LMS giả lập trong test (kiểm tra từ vựng phần tử dữ liệu) |
+| **Kiểm thử trên LMS thật: Moodle 4.5 (MOODLE_405_STABLE) + PostgreSQL**: Moodle tự phân tích manifest, tạo hoạt động (1.2 và 2004), học sinh đăng nhập, xem slide, làm bài, Moodle lưu trạng thái/điểm/thời gian/từng câu, sổ điểm = 50 | ✅ | `tests/e2e/scorm-moodle.e2e.cjs` + `tests/e2e/moodle/*.php`; ảnh `24-scorm-moodle-12.png`, `24-scorm-moodle-2004.png` |
+| Desktop **Xuất bài giảng eLearning/SCORM**: chọn bài trình chiếu + câu từ ngân hàng (chỉ dạng chấm tự động), điểm từng câu, thứ tự, % đạt, hiện đáp án, làm lại, chọn chuẩn 1.2/2004; cảnh báo đáp án nằm trong gói | ✅ | `tests/e2e/phase6-scorm.e2e.cjs` (gói tạo từ giao diện Desktop được đưa thẳng lên Moodle) + ảnh `25-scorm-export.png` |
+| `apps/powerpoint-addin`: task pane Office.js riêng (React, không phải giao diện Electron), Office.js nạp từ CDN Microsoft; đăng nhập giáo viên (token chỉ trong bộ nhớ), danh sách phiên đang mở, mở/ngừng/công bố câu, số đã trả lời cập nhật qua WebSocket | ✅ (giả lập Office) | `tests/e2e/addin.e2e.cjs` trên máy chủ thật, Office.js giả lập |
+| Chèn slide "Vào lớp" (PNG mã + QR) — `setSelectedDataAsync` Image; thêm câu hỏi thành slide với hộp chữ sửa được (PowerPointApi 1.4), công thức chuyển sang chữ Unicode, không kèm đáp án; chèn công thức LaTeX → SVG (MathJax, glyph dạng path) qua `CoercionType.XmlSvg` | ✅ (giả lập Office) | E2E (kiểm tra lệnh Office.js được gọi, dữ liệu PNG/SVG) + `apps/powerpoint-addin/test/content.test.ts`; ảnh `26-addin-taskpane.png`, `27-addin-formula.png` |
+| Kiểm tra requirement set (PowerPointApi 1.4, ImageCoercion 1.1/1.2): bản PowerPoint thiếu ⇒ báo và tắt chức năng; mở ngoài Office ⇒ cảnh báo | ✅ (giả lập Office) | E2E |
+| Máy chủ: `/addin/` (CSP cho `appsforoffice.microsoft.com`, `frame-ancestors` cho Office trên web, bỏ `X-Frame-Options` chỉ ở `/addin`), `/addin/manifest.xml` sinh từ `PUBLIC_BASE_URL` (409 nếu không phải HTTPS) | ✅ | `apps/server/test/addin.test.ts` |
+| Manifest add-in: XML hợp lệ cú pháp, đúng thứ tự phần tử theo tài liệu Microsoft, mọi `resid` có khai báo, URL HTTPS cùng miền | 🟡 | test; **chưa kiểm bằng XSD/công cụ chính thức** (`office-addin-manifest validate` gọi dịch vụ Microsoft — môi trường không có mạng tới đó; không tìm được XSD chính thức tải được) |
+| Desktop: hướng dẫn cài add-in (đường dẫn manifest, sideload Windows/web, Microsoft 365) trong trang Lớp học tương tác | 🟢 | typecheck/E2E trang không lỗi |
+
+**Lỗi phát hiện và đã sửa trong Giai đoạn 6:**
+- Thứ tự phần tử `imsss:sequencing` sai (deliveryControls trước objectives) ⇒ phát hiện khi đối chiếu XSD, sửa đúng thứ tự.
+- `import.meta.url` không có trong bản gộp CJS của Electron ⇒ đường dẫn tài nguyên SCORM tính khi gọi + chép `assets/`, `schemas/` vào `export-dist/scorm`.
+- `resolveAddinDir` tính sai thư mục khi nằm trong `src/routes` ⇒ chuyển về `app.ts`.
+- SCORM 1.2: Moodle không lưu `session_time` (chỉ ghi) mà cộng dồn vào `cmi.core.total_time` ⇒ kiểm thử đọc đúng phần tử.
+
+**Giới hạn trung thực của Giai đoạn 6:**
+- **PowerPoint Add-in chưa chạy trong Microsoft PowerPoint thật** (Windows/Mac/web): chỉ kiểm thử với Office.js giả lập ghi lại lệnh. Hiển thị thực tế (vị trí ảnh, cỡ chữ, chọn slide sau `goToByIdAsync`) cần thử trên PowerPoint thật.
+- Add-in bắt buộc HTTPS có chứng chỉ hợp lệ và cần mạng tới `appsforoffice.microsoft.com` (Office.js không được phép tự đóng gói).
+- Công thức trong add-in chèn dạng ảnh SVG (không phải phương trình gốc PowerPoint — Office.js chưa có API chèn phương trình); câu hỏi thêm thành slide dùng chữ Unicode gần đúng cho công thức.
+- Kích thước slide giả định 16:9 (960×540 pt) vì PowerPointApi 1.4 không đọc được kích thước slide.
+- Gói SCORM chấm trên trình duyệt học sinh: đáp án nằm trong mã gói (đã cảnh báo trong giao diện) — không dùng cho thi cử cần bảo mật.
+- Mới thử trên Moodle 4.5; chưa thử Canvas, Blackboard, SCORM Cloud. Moodle chỉ hỗ trợ một phần SCORM 2004 (gói có một SCO, không dùng sequencing phức tạp nên chạy được).
+
 ## Lệnh tái hiện kiểm thử
 ```bash
-pnpm build && pnpm typecheck && pnpm lint && pnpm test   # 150 test / 18 file (cần PostgreSQL, xem README; test LibreOffice tự bỏ qua nếu không có soffice)
+pnpm build && pnpm typecheck && pnpm lint && pnpm test   # 166 test / 21 file (test SCORM cần xmllint + Chromium của Playwright) (cần PostgreSQL, xem README; test LibreOffice tự bỏ qua nếu không có soffice)
 # E2E (cần server chạy ở :8787 và Super Admin owner@edu.local / OwnerPass2026 hoặc biến E2E_ADMIN_*):
 pnpm test:e2e:desktop                            # Giai đoạn 1: 12 bước
 # Giai đoạn 2: server phải chạy với OPENAI_BASE_URL=http://127.0.0.1:8799/v1 và mock:
@@ -162,6 +191,9 @@ pnpm test:e2e:ai                                 # 7 bước
 pnpm test:e2e:phase3                             # 11 bước (cùng điều kiện như trên)
 pnpm test:e2e:phase4                             # 9 bước: xuất Word/PDF/HTML5, tạo đề, trình chiếu, PowerPoint (pdftotext/pdfinfo dùng nếu có)
 pnpm test:e2e:phase5                             # 9 bước: lớp/học sinh, phiên trực tiếp, 2 học sinh Chromium, chấm, CSV, thống kê
+pnpm test:e2e:phase6                             # 4 bước Desktop → gói SCORM 1.2/2004 + XSD; thêm 9 bước Moodle nếu đặt MOODLE_URL, MOODLE_DIR
+pnpm test:e2e:addin                              # 8 bước task pane PowerPoint (Office.js GIẢ LẬP)
+# Moodle cục bộ (xem docs/DEPLOYMENT.md mục 11): php admin/cli/install.php ... && php -S 127.0.0.1:8090
 # Giới hạn xác thực 50 lần/15 phút/IP: chạy liên tiếp nhiều bộ E2E thì khởi động lại server dev giữa các bộ.
 ```
 
@@ -176,6 +208,7 @@ pnpm test:e2e:phase5                             # 9 bước: lớp/học sinh, 
 - Giai đoạn 3: `packages/math-engine/src/{expr,analysis,fraction,solve}.ts`, `packages/ai-engine/src/image-problem.ts`, `apps/desktop/electron/{library-store,ocr,ocr-worker}.ts`, `apps/desktop/scripts/prepare-ocr.mjs`, `apps/desktop/src/pages/{LibraryPage,ScanPage,MathToolsPage}.tsx`, `apps/desktop/src/components/LibraryPicker.tsx`, `tests/e2e/phase3.e2e.cjs`
 - Giai đoạn 4: `packages/document-export/src/{model,omml,docx,html,katex-css,exam,lesson,slides}.ts`, `apps/desktop/electron/{export-service,deck-store,slides-export}.ts`, `apps/desktop/scripts/prepare-export.mjs`, `apps/desktop/src/pages/{ExportPage,SlidesPage}.tsx`, `apps/desktop/src/components/SlideView.tsx`, `tests/e2e/phase4.e2e.cjs`
 - Giai đoạn 5: `packages/ai-engine/src/grading.ts`, `packages/database/migrations/003_classroom.sql`, `apps/server/src/routes/{classes,live,stats}.ts`, `apps/server/src/live/{bus,ws-hub,retention}.ts`, `apps/student-web/*`, `apps/desktop/electron/live-socket.ts`, `apps/desktop/src/pages/{ClassesPage,LiveClassPage,StatsPage}.tsx`, `apps/desktop/src/components/BarList.tsx`, `apps/desktop/src/lib/live-types.ts`, `docs/DATA_POLICY.md`, `tests/e2e/phase5.e2e.cjs`
+- Giai đoạn 6: `packages/scorm/{src/{schema,manifest,build,node}.ts,assets/player.{js,css},schemas/*}`, `apps/desktop/src/pages/ScormPage.tsx`, `apps/desktop/src/components/BankBrowser.tsx`, `apps/powerpoint-addin/*`, `apps/server/src/routes/addin.ts`, `tests/e2e/{phase6-scorm,scorm-moodle,addin}.e2e.cjs`, `tests/e2e/moodle/*.php`
 - Giai đoạn 2: `packages/ai-engine/src/*`, `packages/database/migrations/002_ai.sql`, `apps/server/src/{services/ai-service,routes/ai,lib/secret-box,middleware/license}.ts`, `apps/desktop/electron/{doc-extract,content-store}.ts`, `apps/desktop/src/pages/{AiSettingsPage,LessonAiPage,QuestionBankPage}.tsx`, `apps/desktop/src/components/{MathText,LessonPlanView,QuestionView,QuestionEditor,SourceDocPicker}.tsx`, `tests/e2e/{ai.e2e.cjs,mock-ai-server.mjs}` (mock CHỈ dùng kiểm thử)
 
 ## Lỗi/hạn chế còn tồn tại
@@ -194,7 +227,9 @@ pnpm test:e2e:phase5                             # 9 bước: lớp/học sinh, 
 11. Công thức trong tệp PowerPoint là ảnh (mã LaTeX trong ghi chú); OMML/PPTX chưa được mở trong Microsoft Office thật.
 12. Sửa lỗi phát hiện trong Giai đoạn 4: nhật ký `ai_usage` ghi song song nên thứ tự lần thử (chính → dự phòng) có thể đảo ⇒ nay ghi tuần tự (test `ai.test.ts` từng chập chờn vì lỗi này).
 
-## Việc tiếp theo (Giai đoạn 6 – PowerPoint Add-in & SCORM)
-1. `apps/powerpoint-addin`: manifest Office.js + task pane riêng (không phải giao diện Electron): chèn câu hỏi/slide từ máy chủ, phương trình gốc PowerPoint nếu API cho phép; hướng dẫn sideload.
-2. `packages/scorm`: đóng gói bài giảng/câu hỏi thành SCORM 1.2 (và 2004 nếu kịp) với `imsmanifest.xml` hợp lệ + runtime API (LMSInitialize/LMSSetValue…); kiểm tra bằng LMS thật (vd. Moodle chạy cục bộ) — ghi rõ nếu không có LMS để thử.
-3. Thử Giai đoạn 5 trên điện thoại thật / tải 40+ học sinh nếu có điều kiện.
+13. PowerPoint Add-in chưa thử trong PowerPoint thật; manifest chưa qua công cụ kiểm tra chính thức của Microsoft (xem Giai đoạn 6).
+
+## Việc tiếp theo (Giai đoạn 7 – Hoàn thiện)
+1. Bộ cài Windows NSIS + Portable (cần máy Windows hoặc Wine để build/ký), biểu tượng ứng dụng.
+2. Thử trên môi trường thật: PowerPoint (Windows/web) với add-in qua HTTPS, Word/PowerPoint mở tệp xuất, điện thoại học sinh qua Wi-Fi trường, tải 40+ học sinh.
+3. Rà soát bảo mật tổng thể, tối ưu hiệu năng, hoàn thiện tài liệu người dùng/triển khai, kiểm thử hồi quy toàn bộ.

@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng (Giai đoạn 1–3)
+# Hướng dẫn sử dụng (Giai đoạn 1–6)
 
 ## Giáo viên
 1. **Mở ứng dụng** → nếu cần, bấm "Máy chủ: … (thay đổi)" để nhập địa chỉ máy chủ do chủ sở hữu cung cấp → "Lưu & kiểm tra".
@@ -103,3 +103,22 @@ Nhập/kiểm tra/lưu/xóa key từng nhà cung cấp (chỉ hiện 4 ký tự 
 - Tổng quan (số lớp, học sinh, phiên, bài nộp), tỉ lệ điểm từng phiên, theo **mức độ nhận thức** và **dạng câu**.
 - **Theo lớp**: từng học sinh — số phiên tham gia, số câu đã làm/đúng, điểm, tỉ lệ, bài chờ chấm; sắp xếp theo tỉ lệ; **Xuất CSV**.
 - Quy ước: chỉ tính câu đã mở; câu không nộp = 0 điểm; bài tự luận chưa chấm không tính (đếm ở cột "Chờ chấm").
+
+## Bài giảng eLearning (SCORM) và PowerPoint Add-in (Giai đoạn 6)
+
+### Xuất bài giảng eLearning/SCORM
+1. Mở **Xuất bài giảng eLearning/SCORM**. Nhập tiêu đề (hiện trong LMS), chọn chuẩn: **SCORM 1.2** (tương thích rộng nhất) hoặc **SCORM 2004 3rd Edition**.
+2. (Tùy chọn) chọn một **bài trình chiếu** đã soạn — học sinh xem từng slide, công thức hiển thị như bản xem trước.
+3. (Tùy chọn) chọn câu từ **ngân hàng câu hỏi** bên phải (trắc nghiệm, Đúng/Sai, trả lời ngắn, điền khuyết, ghép đôi; tự luận không đưa vào vì cần người chấm). Sắp xếp thứ tự, đặt điểm từng câu, **% điểm đạt**, có hiện đáp án/lời giải sau khi nộp và có cho làm lại không.
+4. Bấm **Đóng gói SCORM** và lưu tệp `.zip`. Tải nguyên tệp này lên LMS (Moodle: *Thêm hoạt động → SCORM package*), không giải nén.
+5. LMS nhận: hoàn thành/đạt, điểm (%), thời gian học, kết quả từng câu; học sinh thoát giữa chừng sẽ học tiếp đúng chỗ.
+- Lưu ý: gói tự chấm ngay trên máy học sinh nên **đáp án nằm trong gói** — dùng cho luyện tập/ôn tập, không dùng cho bài thi cần giữ bí mật đề. Mở trực tiếp tệp `index.html` (ngoài LMS) vẫn xem được nhưng có thông báo "kết quả KHÔNG được ghi".
+
+### PowerPoint Add-in "Lớp học EDU"
+- Cần: máy chủ trường chạy **HTTPS** và Microsoft PowerPoint (Microsoft 365 bản mới hoặc PowerPoint trên web). Cách cài: xem mục *Điều khiển phiên ngay trong PowerPoint* trong trang **Lớp học tương tác trực tiếp** (có đường dẫn manifest).
+- Bấm nút **Lớp học EDU** trên thẻ Home ⇒ bảng điều khiển bên phải. Đăng nhập tài khoản giáo viên (mỗi lần mở bảng).
+- **Lớp học trực tiếp**: chọn phiên đang mở (tạo phiên trong ứng dụng Desktop) ⇒ **Chèn slide mã vào lớp + QR**; mở/ngừng nhận/công bố đáp án từng câu, xem số học sinh đã trả lời theo thời gian thực; **Thêm thành slide** để đưa đề câu hỏi (không kèm đáp án) thành slide chữ sửa được.
+- **Chèn công thức**: gõ LaTeX, xem trước, chọn cỡ/màu ⇒ chèn vào slide đang chọn dạng ảnh vector SVG (muốn sửa: chỉnh LaTeX và chèn lại).
+- PowerPoint bản cũ thiếu API cần thiết sẽ hiện thông báo và tắt chức năng tương ứng.
+- **Trạng thái**: add-in mới được kiểm thử bằng môi trường giả lập Office, chưa thử trên PowerPoint thật.
+

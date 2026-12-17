@@ -1,6 +1,6 @@
 // Sinh export-dist/katex-inline.css: CSS KaTeX với phông WOFF2 nhúng sẵn (data URI) để HTML/PDF xuất ra
 // hiển thị công thức đúng mà không cần mạng. Cùng thuật toán với inlineKatexCss() trong @edu/document-export.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,4 +18,7 @@ if (/url\(fonts\//.test(css)) throw new Error('Còn phông KaTeX chưa nhúng');
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'katex-inline.css'), css);
 writeFileSync(join(out, 'LICENSE-katex.txt'), readFileSync(join(dirname(dist), 'LICENSE')));
+// Đóng gói SCORM: trình phát + lược đồ XSD chuẩn (packages/scorm).
+const scorm = join(here, '..', '..', '..', 'packages', 'scorm');
+for (const d of ['assets', 'schemas']) cpSync(join(scorm, d), join(out, 'scorm', d), { recursive: true });
 console.log('Export resources ->', out);

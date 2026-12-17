@@ -20,6 +20,11 @@ export interface AppInfo {
   serverUrl: string;
 }
 
+export interface ScormRequest {
+  version: '1.2' | '2004'; title: string; description: string; deckId: string | null; questionIds: string[];
+  quizTitle: string; passPercent: number; showAnswers: boolean; allowRetry: boolean; points: Record<string, number>;
+}
+
 export type Local<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string } };
 
 export interface ExtractedDoc { fileName: string; kind: string; text: string; chars: number; truncated: boolean; pages?: number; warning?: string }
@@ -108,6 +113,9 @@ export interface EduBridge {
     image(libraryId: string): Promise<Local<string>>;
     exportPptx(deck: import('@edu/document-export').Deck): Promise<Local<{ path: string; mathImages: number; warnings: string[] } | null>>;
     exportPdf(deck: import('@edu/document-export').Deck): Promise<Local<{ path: string } | null>>;
+  };
+  scorm: {
+    build(input: ScormRequest): Promise<Local<{ path: string; warnings: string[]; slideCount: number; questionCount: number; size: number } | null>>;
   };
   exports: {
     examPlan(input: ExamRequest): Promise<Local<ExamPlanSummary>>;

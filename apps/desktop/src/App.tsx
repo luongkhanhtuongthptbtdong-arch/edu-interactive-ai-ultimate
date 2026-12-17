@@ -15,6 +15,7 @@ import { LessonAiPage } from './pages/LessonAiPage';
 import { QuestionBankPage } from './pages/QuestionBankPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { MathToolsPage } from './pages/MathToolsPage';
+import { ScormPage } from './pages/ScormPage';
 import { ExportPage } from './pages/ExportPage';
 import { SlidesPage } from './pages/SlidesPage';
 import { LiveClassPage } from './pages/LiveClassPage';
@@ -109,6 +110,7 @@ export function App() {
           <Route path="/question-bank" element={<QuestionBankPage />} />
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/math" element={<MathToolsPage />} />
+          <Route path="/scorm" element={<ScormPage />} />
           <Route path="/scan" element={<ScanPage />} />
           <Route path="/export" element={<ExportPage />} />
           <Route path="/slides" element={<SlidesPage />} />

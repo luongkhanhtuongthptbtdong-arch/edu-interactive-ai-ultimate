@@ -98,3 +98,21 @@ Xem [LICENSING.md](LICENSING.md).
 - **CSDL** (`003_classroom.sql`): `classes`, `students` (mã duy nhất trong lớp), `live_sessions` (mã 6 số duy nhất giữa các phiên đang mở — chỉ mục riêng phần), `session_questions` (bản sao câu hỏi tại thời điểm tạo ⇒ sửa ngân hàng không ảnh hưởng điểm cũ), `participants`, `responses` (duy nhất theo câu × học sinh, nộp lại = ghi đè khi câu còn mở). Xóa dây chuyền theo chính sách dữ liệu.
 - **Giới hạn tần suất**: API học sinh bỏ qua giới hạn chung theo IP (NAT trường học) và dùng giới hạn theo token; vào lớp 120/phút/IP. Desktop gộp sự kiện dồn dập thành ≤ 2 lần tải lại/giây.
 - **Thống kê**: tính trên câu đã mở; không nộp = 0; tự luận chưa chấm loại khỏi tử và mẫu (đếm riêng). Biểu đồ thanh một chuỗi (`components/BarList.tsx`) luôn kèm bảng số liệu.
+
+## Giai đoạn 6 — SCORM và PowerPoint Add-in
+```
+ Desktop (main) ── buildScorm() ──▶ goi.zip ──(giáo viên tải lên)──▶ LMS (Moodle…)
+   packages/scorm: imsmanifest.xml + XSD chuẩn                       │ iframe
+                   index.html + assets/{content.js, player.js, …}    ▼
+                                                       player.js ── window.API (1.2) / API_1484_11 (2004)
+
+ PowerPoint (Windows/web) ── task pane (iframe/webview) ── https://<máy chủ>/addin/  (apps/powerpoint-addin)
+        Office.js (CDN Microsoft)                              │ REST /api/auth, /api/live (JWT trong bộ nhớ)
+                                                               │ WS /ws/live (role teacher)
+                                                               ▼
+                                                          apps/server (cùng origin)
+```
+- **SCORM**: `buildScorm(input, assets)` thuần (JSZip) — slide dựng sẵn bằng `slideHtml()` (cùng HTML với bản xem trước/PDF), câu hỏi biên dịch KaTeX lúc đóng gói ⇒ gói không cần mạng. `content.js` chứa nội dung + khóa chấm (chấm trên trình duyệt, cùng quy tắc với `grading.ts`). `player.js` (ES5, không phụ thuộc) tìm API LMS theo chuỗi `parent` (≤ 500 cấp) rồi `opener`; ghi `suspend_data` (JSON, ≤ 4096 ký tự với 1.2) để học tiếp; thoát bằng `pagehide`. Manifest 2004 dùng `completionSetByContent/objectiveSetByContent` để LMS tin trạng thái do SCO báo.
+- Tài nguyên tĩnh (`assets/`, `schemas/`) được `scripts/prepare-export.mjs` chép vào `export-dist/scorm` để bản đóng gói Electron đọc từ `resources/export/scorm`.
+- **Add-in**: manifest XML (TaskPaneApp + VersionOverrides 1.0, nút trên thẻ Home) sinh động từ `PUBLIC_BASE_URL`. Task pane React kiểm tra requirement set trước mỗi thao tác: ảnh PNG qua `setSelectedDataAsync(Image)` (ImageCoercion 1.1), công thức SVG (MathJax, `fontCache: 'none'` ⇒ glyph là path) qua `XmlSvg` (ImageCoercion 1.2), slide + hộp chữ qua `PowerPoint.run` (PowerPointApi 1.4). Câu hỏi đưa lên slide dựng bằng `toStudentQuestion()` ⇒ không bao giờ chứa đáp án.
+

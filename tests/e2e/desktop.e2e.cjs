@@ -148,9 +148,12 @@ async function apiAdmin(method, p, body) {
       await win.screenshot({ path: path.join(SHOTS, '05-teacher-home.png') });
     });
 
-    await step('Phân hệ chưa triển khai hiển thị trung thực', async () => {
-      await win.getByRole('navigation', { name: 'Phân hệ' }).getByRole('link', { name: /Xuất bài giảng eLearning/ }).click();
-      await win.getByText('Phân hệ này chưa được triển khai trong phiên bản hiện tại.').waitFor();
+    await step('Đủ 14 phân hệ, không còn phân hệ đánh dấu "chưa triển khai"', async () => {
+      const navEl = win.getByRole('navigation', { name: 'Phân hệ' });
+      assert.equal(await navEl.getByRole('link').count(), 14);
+      assert.equal(await navEl.getByText(/^GĐ\d$/).count(), 0);
+      await navEl.getByRole('link', { name: /Xuất bài giảng eLearning/ }).click();
+      await win.getByRole('heading', { name: 'Xuất bài giảng eLearning (SCORM)' }).waitFor();
     });
 
     await step('Chuyển giao diện tối', async () => {
