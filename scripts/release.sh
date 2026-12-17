@@ -31,7 +31,7 @@ echo "== 3. Gói máy chủ"
 STAGE="$(mktemp -d)/edu-server-$VERSION"
 mkdir -p "$STAGE"/{server,student-web,powerpoint-addin}
 # Bố cục giữ đúng đường dẫn mặc định máy chủ tự tìm: server/dist/../../student-web/dist
-rsync -a --exclude '*.map' apps/server/dist "$STAGE/server/"
+cp -r apps/server/dist "$STAGE/server/dist" && find "$STAGE/server/dist" -name '*.map' -delete
 cp apps/server/.env.example "$STAGE/server/.env.example"
 cp -r apps/student-web/dist "$STAGE/student-web/dist"
 cp -r apps/powerpoint-addin/dist "$STAGE/powerpoint-addin/dist"
