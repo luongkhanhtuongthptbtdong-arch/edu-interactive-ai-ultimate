@@ -16,6 +16,7 @@ import { OCR_LANGS, OcrService, type OcrLang } from './ocr.js';
 import { EXPORT_FORMATS, ExportService, safeFileName, tempHtml, type ExportFormat, type PdfPrinter } from './export-service.js';
 import { deckFromLesson, deckPrintHtml, deckSchema, slideHtml, slideStageHtml, type Deck } from '@edu/document-export';
 import { DeckStore } from './deck-store.js';
+import { LiveSocket } from './live-socket.js';
 import { buildPptx, MEASURE_JS, type MeasuredBox, type SlideImage } from './slides-export.js';
 
 const isDev = !app.isPackaged && !!process.env.VITE_DEV_SERVER_URL;
@@ -40,7 +41,16 @@ async function bootstrap() {
   const guard = new LicenseGuard(db, api, device, loadPublicKeys());
 
   const broadcast = (channel: string, payload: unknown) => win?.webContents.send(channel, payload);
-  api.onSessionChange = (user) => broadcast('session:changed', user);
+  const live = new LiveSocket({
+    serverUrl: () => api.serverUrl,
+    token: () => api.socketToken(),
+    onEvent: (e) => broadcast('live:event', e),
+    onStatus: (st) => broadcast('live:status', st),
+  });
+  api.onSessionChange = (user) => {
+    if (!user) live.stop();
+    broadcast('session:changed', user);
+  };
   const checkIn = async () => {
     const s = await guard.checkIn();
     broadcast('license:changed', s);
@@ -318,6 +328,7 @@ async function bootstrap() {
         svg: { ext: 'svg', label: 'Ảnh vector SVG', max: 10_000_000 },
         png: { ext: 'png', label: 'Ảnh PNG', max: 30_000_000 },
         txt: { ext: 'txt', label: 'Văn bản', max: 5_000_000 },
+        csv: { ext: 'csv', label: 'Bảng tính CSV (Excel)', max: 10_000_000 },
       };
       const sp = spec[k];
       if (!sp || typeof data !== 'string' || data.length > sp.max) throw new Error('Dữ liệu xuất không hợp lệ.');
@@ -330,6 +341,33 @@ async function bootstrap() {
         await writeFile(r.filePath, Buffer.from(m[1]!, 'base64'));
       } else await writeFile(r.filePath, data, 'utf8');
       return r.filePath;
+    }),
+  );
+
+  // ---- Lớp học trực tiếp: theo dõi thời gian thực + xuất bảng điểm ----
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  ipcMain.handle(
+    'live:watch',
+    safe((sessionId: unknown) => {
+      const id = sessionId === null ? null : str(sessionId, 40);
+      if (id !== null && !uuidRe.test(id)) throw new Error('Mã phiên không hợp lệ.');
+      live.watch(id);
+      return true;
+    }),
+  );
+  ipcMain.handle(
+    'live:exportCsv',
+    safe(async (sessionId: unknown, name: unknown) => {
+      const id = str(sessionId, 40);
+      if (!uuidRe.test(id)) throw new Error('Mã phiên không hợp lệ.');
+      const r = await api.requestText(`/api/live/sessions/${id}/export.csv`);
+      if (!r.ok || r.data === undefined) throw new Error(r.error?.message ?? 'Không tải được bảng điểm.');
+      const safeName = str(name, 120).replace(/[\\/:*?"<>|]/g, '_') || 'bang-diem';
+      const d = await dialog.showSaveDialog(win!, { title: 'Lưu bảng điểm', defaultPath: `${safeName}.csv`, filters: [{ name: 'Bảng tính CSV (Excel)', extensions: ['csv'] }] });
+      if (d.canceled || !d.filePath) return null;
+      // fetch().text() bỏ BOM: thêm lại để Excel nhận đúng UTF-8 (tiếng Việt).
+      await writeFile(d.filePath, r.data.startsWith('\ufeff') ? r.data : '\ufeff' + r.data, 'utf8');
+      return d.filePath;
     }),
   );
 

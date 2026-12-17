@@ -52,6 +52,19 @@ edu.example.vn {
   reverse_proxy 127.0.0.1:8787
 }
 ```
+Caddy tự chuyển tiếp WebSocket (`/ws/live`). Nếu dùng nginx, phải bật nâng cấp kết nối:
+```nginx
+location / {
+  proxy_pass http://127.0.0.1:8787;
+  proxy_http_version 1.1;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+  proxy_set_header Host $host;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_read_timeout 120s;   # > chu kỳ ping 30 s của máy chủ
+}
+```
 Giữ `TRUST_PROXY=loopback` để rate limit/nhật ký lấy đúng IP người dùng. Ứng dụng desktop từ chối địa chỉ máy chủ Internet không dùng HTTPS.
 
 ## 6. Sao lưu
@@ -78,3 +91,10 @@ SUPER_ADMIN_EMAIL=... SUPER_ADMIN_PASSWORD='MatKhauMoi2026' pnpm db:seed -- --re
 3. Đăng nhập desktop bằng Super Admin → **Cài đặt AI** → nhập key → "Kiểm tra" (gọi API liệt kê mô hình) → "Lưu". Key được mã hóa AES-256-GCM, chỉ hiển thị 4 ký tự cuối, không ghi vào log; giáo viên/học sinh không bao giờ nhận được key.
 4. Chọn nhà cung cấp chính/dự phòng, mô hình, hạn mức yêu cầu/ngày/người, ngân sách tháng (USD) và đơn giá token (để ước tính chi phí — hãy cập nhật theo bảng giá hiện hành của nhà cung cấp).
 5. Theo dõi "Nhật ký sử dụng AI" (token, chi phí ước tính, lỗi) trong cùng trang.
+
+## 10. Lớp học trực tiếp (trang web học sinh)
+1. Build trang học sinh: `pnpm --filter @edu/student-web build` (tạo `apps/student-web/dist`). Máy chủ tự phục vụ thư mục này tại `/join/` (hoặc đặt `STUDENT_WEB_DIR`). Thiếu bản build ⇒ `/join/` trả 503 kèm hướng dẫn.
+2. Đặt `PUBLIC_BASE_URL` = địa chỉ học sinh mở được, ví dụ `https://edu.truong.vn` hoặc trong mạng LAN `http://192.168.1.10:8787`. Đây là địa chỉ trong link/mã QR. Không đặt ⇒ dùng địa chỉ mà ứng dụng giáo viên đang kết nối (nếu là `localhost`, ứng dụng hiển thị cảnh báo vì điện thoại học sinh không mở được).
+3. Học sinh kết nối WebSocket `/ws/live` cùng tên miền; nếu proxy/tường lửa chặn WebSocket, trang học sinh tự chuyển sang hỏi lại định kỳ 4 giây (vẫn dùng được, chậm hơn).
+4. **Giới hạn**: sự kiện thời gian thực nằm trong bộ nhớ một tiến trình ⇒ chỉ chạy **một** tiến trình máy chủ (không cân bằng tải nhiều instance) cho đến khi bổ sung kênh dùng chung (Redis/PostgreSQL LISTEN).
+5. Chính sách lưu trữ: `STUDENT_DATA_RETENTION_DAYS` (mặc định 365), `LIVE_SESSION_MAX_HOURS` (mặc định 12) — xem [DATA_POLICY.md](DATA_POLICY.md).

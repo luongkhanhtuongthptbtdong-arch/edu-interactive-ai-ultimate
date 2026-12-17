@@ -3,6 +3,7 @@ import type { LeaseSigner } from '@edu/license';
 import type { AppConfig } from '../config.js';
 import type { TokenService } from './tokens.js';
 import type { SecretBox } from './secret-box.js';
+import type { LiveBus } from '../live/bus.js';
 
 export interface AppContext {
   config: AppConfig;
@@ -14,4 +15,6 @@ export interface AppContext {
   secretBox: SecretBox | null;
   /** Cho phép thay fetch khi kiểm thử. */
   aiFetch?: typeof fetch;
+  /** Kênh sự kiện lớp học trực tiếp (dùng chung giữa REST và WebSocket). */
+  live: LiveBus;
 }

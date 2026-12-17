@@ -81,3 +81,25 @@ Nhập/kiểm tra/lưu/xóa key từng nhà cung cấp (chỉ hiện 4 ký tự 
 - **Trình chiếu**: ←/→, PageUp/PageDown, Space; Esc để thoát. Với slide câu hỏi, lần bấm đầu tiên hiện đáp án đúng (khung xanh), lần sau sang slide.
 - **Xuất PowerPoint**: tiêu đề, đoạn chữ, gạch đầu dòng, khung phương án là đối tượng PowerPoint sửa được. **Đoạn có công thức được chèn dạng ảnh** (PowerPoint không nhận phương trình qua thư viện xuất hiện tại); mã LaTeX gốc nằm trong **ghi chú slide** để sửa lại khi cần. Đáp án câu hỏi cũng nằm trong ghi chú.
 - **Xuất PDF**: mỗi slide một trang 16:9.
+
+## Lớp học tương tác, quản lý lớp, thống kê (Giai đoạn 5) — cần kết nối máy chủ
+
+### Quản lý lớp học và học sinh
+- **Thêm lớp** (tên, khối, môn, năm học). **Dán danh sách…**: dán cột họ tên từ Excel/Word (mỗi dòng một em; số thứ tự và các cột phụ sau Tab được bỏ qua; tối đa 100 em/lớp).
+- Mỗi học sinh có **mã học sinh** 6 ký tự (không có chữ dễ nhầm O/0, I/1). **Xuất mã học sinh (CSV)** để in và phát riêng cho từng em. Mã bị lộ ⇒ bấm biểu tượng chìa khóa để cấp mã mới.
+- Chỉ lưu họ tên và mã. Xóa học sinh ⇒ xóa luôn bài làm của em; xóa lớp ⇒ xóa danh sách và bài làm. Lớp cũ có thể **Lưu trữ** thay vì xóa. Xem [DATA_POLICY.md](DATA_POLICY.md).
+
+### Lớp học tương tác trực tiếp
+1. **Tạo phiên mới**: đặt tên, chọn cách vào lớp — **Theo danh sách lớp** (học sinh nhập mã học sinh; điểm ghi vào thống kê từng em) hoặc **Tự do** (học sinh tự nhập tên). Lọc ngân hàng câu hỏi theo môn/khối/dạng/mức độ, tích chọn → **Thêm … câu vào phiên**; sắp xếp, sửa điểm từng câu (mặc định: trắc nghiệm 0,25; Đúng/Sai 1; trả lời ngắn 0,5; tự luận = tổng thang chấm). Câu có lỗi nhất quán (đáp án ngoài phạm vi, phương án trùng, LaTeX lỗi…) bị từ chối.
+2. Màn hình phiên hiện **mã 6 số**, **mã QR** và đường link. Bấm **Chiếu lên màn hình** để chiếu cho cả lớp (Esc để thoát). Học sinh dùng điện thoại quét QR (hoặc mở link, nhập mã) → nhập mã học sinh/tên → vào lớp, không cần cài đặt hay tài khoản.
+   - Nếu link là `localhost`, điện thoại học sinh **không mở được**: quản trị máy chủ cần đặt `PUBLIC_BASE_URL` (xem DEPLOYMENT.md mục 10), hoặc kết nối ứng dụng tới máy chủ bằng địa chỉ mạng LAN.
+3. Chọn câu bên trái → **Mở câu hỏi**: câu hiện ngay trên máy học sinh (thời gian thực). Học sinh nộp/sửa bài đến khi giáo viên **Đóng nhận bài** hoặc mở câu khác. Ô "Đã nộp", phân bố phương án và danh sách bài làm cập nhật trực tiếp.
+4. **Công bố đáp án**: học sinh thấy đúng/sai, điểm, đáp án và lời giải của câu đó. Trước khi công bố, máy học sinh **không nhận** đáp án. Nút "Xem đáp án (chỉ giáo viên)" chỉ hiện trên máy giáo viên (cẩn thận khi đang chiếu màn hình).
+5. **Chấm tự động**: trắc nghiệm; Đúng/Sai theo thang 2025 (đúng 1/2/3/4 ý = 10/25/50/100% điểm câu); trả lời ngắn (chấp nhận `1,5` = `1.5` = `3/2`, không phân biệt hoa thường/khoảng trắng); điền khuyết, ghép đôi tính theo tỉ lệ. **Tự luận**: nhập điểm từng bài trong bảng "Bài làm" rồi bấm Lưu. Có thể sửa điểm tự động bất kỳ (ví dụ đáp án trả lời ngắn viết theo cách khác).
+6. **Kết thúc phiên**: học sinh xem tổng điểm của mình. **Bảng điểm CSV** (mở bằng Excel) gồm điểm từng câu, tổng điểm. Phiên mở quá 12 giờ tự kết thúc.
+- Mạng chập chờn: trang học sinh tự kết nối lại và hỏi lại máy chủ mỗi 4 giây; tải lại trang không mất phiên (lưu trên trình duyệt). Giáo viên có thể **mời học sinh ra khỏi phiên** (nút ×).
+
+### Thống kê kết quả
+- Tổng quan (số lớp, học sinh, phiên, bài nộp), tỉ lệ điểm từng phiên, theo **mức độ nhận thức** và **dạng câu**.
+- **Theo lớp**: từng học sinh — số phiên tham gia, số câu đã làm/đúng, điểm, tỉ lệ, bài chờ chấm; sắp xếp theo tỉ lệ; **Xuất CSV**.
+- Quy ước: chỉ tính câu đã mở; câu không nộp = 0 điểm; bài tự luận chưa chấm không tính (đếm ở cột "Chờ chấm").

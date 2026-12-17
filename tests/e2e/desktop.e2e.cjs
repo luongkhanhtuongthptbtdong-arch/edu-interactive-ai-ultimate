@@ -149,7 +149,7 @@ async function apiAdmin(method, p, body) {
     });
 
     await step('Phân hệ chưa triển khai hiển thị trung thực', async () => {
-      await win.getByRole('navigation', { name: 'Phân hệ' }).getByRole('link', { name: /Lớp học tương tác trực tiếp/ }).click();
+      await win.getByRole('navigation', { name: 'Phân hệ' }).getByRole('link', { name: /Xuất bài giảng eLearning/ }).click();
       await win.getByText('Phân hệ này chưa được triển khai trong phiên bản hiện tại.').waitFor();
     });
 

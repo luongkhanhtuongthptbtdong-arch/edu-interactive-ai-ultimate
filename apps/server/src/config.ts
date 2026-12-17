@@ -25,6 +25,14 @@ const envSchema = z.object({
   OPENAI_BASE_URL: z.string().url().optional(),
   GEMINI_BASE_URL: z.string().url().optional(),
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(5000).max(600000).default(180000),
+  /** Địa chỉ công khai mà học sinh truy cập (vd. https://edu.truong.vn hoặc http://192.168.1.10:8787) để tạo link/QR vào lớp. */
+  PUBLIC_BASE_URL: z.string().url().optional(),
+  /** Thư mục bản build của ứng dụng web học sinh (apps/student-web/dist). Không đặt => không phục vụ trang /join. */
+  STUDENT_WEB_DIR: z.string().optional(),
+  /** Số ngày giữ dữ liệu phiên học trực tiếp (bài làm, tên học sinh trong phiên) sau khi kết thúc. */
+  STUDENT_DATA_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(365),
+  /** Phiên đang mở quá số giờ này sẽ tự kết thúc. */
+  LIVE_SESSION_MAX_HOURS: z.coerce.number().int().min(1).max(168).default(12),
   TLS_CERT_FILE: z.string().optional(),
   TLS_KEY_FILE: z.string().optional(),
 });

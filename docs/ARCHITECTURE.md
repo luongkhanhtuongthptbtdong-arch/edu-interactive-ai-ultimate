@@ -23,7 +23,7 @@
 │   /api/admin     CHỈ super_admin: mã bản quyền, thiết bị, người dùng,    │
 │                  nhật ký, phiên bản phần mềm, trạng thái máy chủ         │
 │   /api/health, /api/versions/latest (công khai)                          │
-│  (GĐ2) AI Gateway → OpenAI / Gemini   (GĐ5) WebSocket lớp học            │
+│  (GĐ2) AI Gateway → OpenAI / Gemini   (GĐ5) /ws/live + /join (học sinh)  │
 │                         │                                                │
 │                  PostgreSQL 16 (users, refresh_tokens, licenses,         │
 │                  license_devices, trial_devices, license_leases,         │
@@ -79,3 +79,22 @@ Xem [LICENSING.md](LICENSING.md).
   - **PowerPoint**: cửa sổ offscreen cùng phiên đó dựng từng slide bằng **cùng HTML với bản xem trước**, đo hộp các phần tử `data-k` → pptxgenjs đặt hộp chữ/hình gốc PowerPoint đúng vị trí (1 px = 0,5 pt). Vùng có công thức: dịch + phóng slide để vùng đó nằm ở góc khung nhìn (tối đa 2×), lấy khung hình từ sự kiện `paint` rồi cắt (cách này không phụ thuộc kích thước màn hình; `capturePage` không dùng được với offscreen). LaTeX gốc + đáp án ghi vào ghi chú slide.
   - Bài trình chiếu lưu trong SQLite (schema v4, bảng `decks`, JSON đã kiểm tra bằng `deckSchema`). Ảnh slide lấy từ thư viện, thu nhỏ ≤ 1920 px.
   - Chỉ mở/hiện trong thư mục những tệp vừa được chính ứng dụng xuất (`export:open`/`export:reveal` kiểm tra danh sách).
+
+## Giai đoạn 5 — lớp học trực tiếp, quản lý lớp, thống kê
+```
+ Điện thoại học sinh ──HTTPS──▶ /join/ (apps/student-web, React+KaTeX, cùng origin)
+        │  REST /api/play/*  (header X-Participant-Token)
+        │  WS   /ws/live     {"type":"auth","role":"participant","token":…}
+        ▼
+ apps/server ── LiveBus (EventEmitter trong tiến trình) ── ws-hub.ts (WebSocketServer noServer)
+        ▲  REST /api/classes, /api/live, /api/stats (JWT + bản quyền)
+        │  WS /ws/live {"role":"teacher","accessToken":…,"sessionId":…}
+ Electron main: LiveSocket (WebSocket của Node, token chỉ ở main) ──IPC live:event──▶ renderer
+```
+- **Nguyên tắc "thông báo rồi tải lại"**: WebSocket chỉ mang `{type:'event', kind, sessionId}`; dữ liệu luôn đi qua REST đã xác thực ⇒ không có đường nào gửi đáp án/bài làm ra ngoài kiểm soát quyền. Học sinh nhận `state`/`ended`/`kicked`; giáo viên nhận thêm `participants`/`responses`.
+- Kết nối giáo viên tự đóng (mã 4001) khi access token hết hạn; `LiveSocket` lấy token mới (refresh) rồi kết nối lại; lùi thời gian 1→30 s khi mất mạng; renderer tự hỏi lại 5 s khi không có thời gian thực. Ping 30 s loại bỏ kết nối chết; trạng thái "đang kết nối" của học sinh lấy từ số kết nối WS.
+- **Chấm điểm** (`packages/ai-engine/src/grading.ts`, thuần, có test): trắc nghiệm theo chỉ số; Đúng/Sai theo thang 2025 (1/2/3/4 ý = 10/25/50/100%); trả lời ngắn so khớp số (dấu phẩy/chấm, phân số, dung sai làm tròn) hoặc văn bản chuẩn hóa (NFC, bỏ `$`, khoảng trắng, chữ hoa); điền khuyết/ghép đôi theo tỉ lệ; tự luận `score = null` chờ giáo viên. Giáo viên ghi đè được mọi điểm. Câu ghép đôi trộn cột phải bằng `right_order` lưu trong CSDL (không bao giờ trùng thứ tự gốc).
+- **Câu hỏi gửi học sinh** dựng lại bằng `toStudentQuestion()` (danh sách trường cho phép) — test khẳng định không có `answerIndex/correct/answer/explanation/rubric/pairs`.
+- **CSDL** (`003_classroom.sql`): `classes`, `students` (mã duy nhất trong lớp), `live_sessions` (mã 6 số duy nhất giữa các phiên đang mở — chỉ mục riêng phần), `session_questions` (bản sao câu hỏi tại thời điểm tạo ⇒ sửa ngân hàng không ảnh hưởng điểm cũ), `participants`, `responses` (duy nhất theo câu × học sinh, nộp lại = ghi đè khi câu còn mở). Xóa dây chuyền theo chính sách dữ liệu.
+- **Giới hạn tần suất**: API học sinh bỏ qua giới hạn chung theo IP (NAT trường học) và dùng giới hạn theo token; vào lớp 120/phút/IP. Desktop gộp sự kiện dồn dập thành ≤ 2 lần tải lại/giây.
+- **Thống kê**: tính trên câu đã mở; không nộp = 0; tự luận chưa chấm loại khỏi tử và mẫu (đếm riêng). Biểu đồ thanh một chuỗi (`components/BarList.tsx`) luôn kèm bảng số liệu.

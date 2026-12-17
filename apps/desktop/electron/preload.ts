@@ -77,7 +77,13 @@ contextBridge.exposeInMainWorld('edu', {
     imageProblem: (imageId: string, opts: unknown) => ipcRenderer.invoke('scan:imageProblem', imageId, opts),
     saveToLibrary: (imageId: string, text: string, meta?: unknown) => ipcRenderer.invoke('scan:saveToLibrary', imageId, text, meta),
   },
-  saveExport: (kind: 'svg' | 'png' | 'txt', name: string, data: string) => ipcRenderer.invoke('files:saveExport', kind, name, data),
+  saveExport: (kind: 'svg' | 'png' | 'txt' | 'csv', name: string, data: string) => ipcRenderer.invoke('files:saveExport', kind, name, data),
+  live: {
+    watch: (sessionId: string | null) => ipcRenderer.invoke('live:watch', sessionId),
+    exportCsv: (sessionId: string, name: string) => ipcRenderer.invoke('live:exportCsv', sessionId, name),
+    onEvent: on('live:event'),
+    onStatus: on('live:status'),
+  },
   onSessionChanged: on('session:changed'),
   onLicenseChanged: on('license:changed'),
 });

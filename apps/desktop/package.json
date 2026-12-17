@@ -26,9 +26,11 @@
     "@tesseract.js-data/eng": "^1.0.0",
     "@tesseract.js-data/vie": "^1.0.0",
     "@types/katex": "^0.16.8",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/sql.js": "^1.16.1",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
@@ -37,6 +39,7 @@
     "lucide-react": "^1.93.0",
     "mammoth": "^1.13.1",
     "pptxgenjs": "^4.0.1",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
@@ -46,6 +49,7 @@
     "tsup": "^9.0.0",
     "unpdf": "^3.1.0",
     "vite": "^8.4.4",
+    "ws": "^8.23.3",
     "zod": "^4.6.7"
   }
 }

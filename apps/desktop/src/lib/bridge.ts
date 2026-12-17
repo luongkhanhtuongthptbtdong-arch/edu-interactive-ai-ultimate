@@ -75,7 +75,14 @@ export interface EduBridge {
     imageProblem(imageId: string, opts: { task: 'transcribe' | 'solve'; subject?: string; grade?: number; ocrText?: string; instructions?: string }): Promise<Local<ImageProblemResponse>>;
     saveToLibrary(imageId: string, text: string, meta?: Partial<LibraryMeta>): Promise<Local<LibraryItem>>;
   };
-  saveExport(kind: 'svg' | 'png' | 'txt', name: string, data: string): Promise<Local<string | null>>;
+  saveExport(kind: 'svg' | 'png' | 'txt' | 'csv', name: string, data: string): Promise<Local<string | null>>;
+  live: {
+    /** Theo dõi thời gian thực một phiên (null = dừng). */
+    watch(sessionId: string | null): Promise<Local<boolean>>;
+    exportCsv(sessionId: string, name: string): Promise<Local<string | null>>;
+    onEvent(cb: (e: { sessionId: string; kind: string }) => void): () => void;
+    onStatus(cb: (s: { sessionId: string | null; status: 'connecting' | 'live' | 'offline' | 'closed'; message?: string }) => void): () => void;
+  };
   pickAndExtractDocument(): Promise<Local<ExtractedDoc | null>>;
   lessons: {
     list(): Promise<Local<{ id: string; title: string; subject: string; grade: number; topic: string; updated_at: string }[]>>;

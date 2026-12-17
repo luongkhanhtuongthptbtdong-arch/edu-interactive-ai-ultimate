@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -11,6 +14,16 @@ import { publicRouter } from './routes/public.js';
 import { LicenseService } from './services/license-service.js';
 import { AiService } from './services/ai-service.js';
 import { aiAdminRouter, aiRouter } from './routes/ai.js';
+import { classesRouter } from './routes/classes.js';
+import { liveStudentRouter, liveTeacherRouter } from './routes/live.js';
+import { statsRouter } from './routes/stats.js';
+
+/** Thư mục build ứng dụng web học sinh: cấu hình STUDENT_WEB_DIR hoặc apps/student-web/dist cạnh máy chủ. */
+export function resolveStudentWebDir(configured?: string): string | null {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const dir = configured ? path.resolve(configured) : path.resolve(here, '../../student-web/dist');
+  return existsSync(path.join(dir, 'index.html')) ? dir : null;
+}
 
 export function createApp(ctx: AppContext) {
   const app = express();
@@ -30,6 +43,8 @@ export function createApp(ctx: AppContext) {
   app.use(
     '/api',
     rateLimit({
+      // API học sinh có giới hạn riêng theo từng học sinh (cả lớp thường chung một IP qua NAT).
+      skip: (req) => req.path === '/play/state' || req.path === '/play/answer',
       windowMs: 60_000,
       limit: ctx.config.NODE_ENV === 'test' ? 10_000 : 300,
       standardHeaders: 'draft-7',
@@ -45,6 +60,30 @@ export function createApp(ctx: AppContext) {
   app.use('/api/ai', aiRouter(ctx, ai));
   app.use('/api/admin/ai', aiAdminRouter(ctx, ai));
   app.use('/api/admin', adminRouter(ctx, licenses));
+  app.use('/api/classes', classesRouter(ctx));
+  app.use('/api/live', liveTeacherRouter(ctx));
+  app.use('/api/play', liveStudentRouter(ctx));
+  app.use('/api/stats', statsRouter(ctx));
+
+  // Ứng dụng web học sinh (cùng origin với API => không cần CORS, WebSocket cùng máy chủ).
+  const studentDir = resolveStudentWebDir(ctx.config.STUDENT_WEB_DIR);
+  if (studentDir) {
+    app.use('/join', (req, res, next) => {
+      const host = req.get('host') ?? '';
+      const wsHosts = /^[\w.-]+(:\d+)?$/.test(host) ? ` ws://${host} wss://${host}` : '';
+      res.setHeader(
+        'Content-Security-Policy',
+        `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'${wsHosts}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      );
+      res.setHeader('Cache-Control', req.path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
+      next();
+    });
+    app.use('/join', express.static(studentDir, { index: 'index.html', fallthrough: true }));
+  } else {
+    app.get(['/join', '/join/'], (_req, res) =>
+      res.status(503).type('text/plain; charset=utf-8').send('Chưa cài ứng dụng web học sinh trên máy chủ: chạy "pnpm --filter @edu/student-web build" hoặc đặt STUDENT_WEB_DIR.'),
+    );
+  }
   app.use((_req, _res, next) => next(notFound('Đường dẫn API không tồn tại.')));
   app.use(errorHandler);
   return app;

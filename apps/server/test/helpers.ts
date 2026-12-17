@@ -7,6 +7,7 @@ import { loadConfig } from '../src/config.js';
 import { hashPassword } from '../src/lib/password.js';
 import { TokenService } from '../src/lib/tokens.js';
 import { SecretBox } from '../src/lib/secret-box.js';
+import { LiveBus } from '../src/live/bus.js';
 
 export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://edu:edu_dev_pw@localhost:5432/edu_interactive_test';
 
@@ -24,7 +25,8 @@ export async function setup(envOverrides: Record<string, string> = {}, opts: { a
   await migrate(db, undefined, () => undefined);
   const signer = new LeaseSigner(config.licensePrivateKeyPem);
   const secretBox = new SecretBox(Buffer.alloc(32, 7).toString('base64'));
-  const app = createApp({ config, db, tokens: new TokenService(config.JWT_SECRET, 15, 30), signer, startedAt: new Date(), secretBox, aiFetch: opts.aiFetch });
+  const ctx = { config, db, tokens: new TokenService(config.JWT_SECRET, 15, 30), signer, startedAt: new Date(), secretBox, aiFetch: opts.aiFetch, live: new LiveBus() };
+  const app = createApp(ctx);
   const adminPassword = 'AdminPass12345';
   await db.query("INSERT INTO users (email, password_hash, full_name, role) VALUES ('owner@edu.test', $1, 'Owner', 'super_admin')", [await hashPassword(adminPassword)]);
   const api = request(app);
@@ -41,7 +43,7 @@ export async function setup(envOverrides: Record<string, string> = {}, opts: { a
     if (r.status !== 201) throw new Error(`register failed ${JSON.stringify(r.body)}`);
     return { email, password: 'Teacher12345', ...(r.body as { accessToken: string; refreshToken: string; user: { id: string } }) };
   };
-  return { app, api, db, kp, signer, admin, login, newTeacher, config };
+  return { app, api, db, kp, signer, admin, login, newTeacher, config, ctx };
 }
 
 export const device = (seed: string, name = 'PC-' + seed) => ({

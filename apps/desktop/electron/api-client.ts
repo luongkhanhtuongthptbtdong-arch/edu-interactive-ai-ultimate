@@ -151,6 +151,35 @@ export class ApiClient {
     return r;
   }
 
+  /** Access token còn hạn cho kết nối WebSocket (chỉ dùng trong main process, không gửi sang renderer). */
+  async socketToken(): Promise<string | null> {
+    if (!this.accessToken || Date.now() > this.accessExp - 60_000) await this.refresh();
+    return this.accessToken;
+  }
+
+  /** Tải nội dung dạng văn bản (vd. CSV) từ API đã xác thực. */
+  async requestText(path: string): Promise<ApiResult<string>> {
+    if (!/^\/api\/[\w\-/.]*$/.test(path)) return { ok: false, status: 0, error: { code: 'bad_path', message: 'Đường dẫn API không hợp lệ' } };
+    const token = await this.socketToken();
+    if (!token) return { ok: false, status: 401, error: { code: 'unauthorized', message: 'Vui lòng đăng nhập.' } };
+    try {
+      const res = await fetch(this.serverUrl + path, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) });
+      const text = await res.text();
+      if (!res.ok) {
+        let err = { code: `http_${res.status}`, message: `Lỗi máy chủ (${res.status})` };
+        try {
+          err = (JSON.parse(text) as { error: typeof err }).error ?? err;
+        } catch {
+          /* không phải JSON */
+        }
+        return { ok: false, status: res.status, error: err };
+      }
+      return { ok: true, status: res.status, data: text };
+    } catch {
+      return { ok: false, status: 0, error: { code: 'network_error', message: 'Không kết nối được máy chủ.' } };
+    }
+  }
+
   publicRequest<T = unknown>(method: string, path: string) {
     return this.raw<T>(method, path, undefined, null, 8000);
   }

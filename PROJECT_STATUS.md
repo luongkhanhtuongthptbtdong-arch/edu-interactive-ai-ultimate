@@ -1,6 +1,6 @@
 # PROJECT STATUS — EDU INTERACTIVE AI ULTIMATE
 
-Cập nhật: 2026-12-16 · Phiên bản: 0.1.0
+Cập nhật: 2026-12-17 · Phiên bản: 0.1.0
 
 Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · 🟢 Đã chạy thử · 🟡 Đã lập trình, chưa kiểm thử đầy đủ · ⛔ Chưa triển khai do thiếu dịch vụ/môi trường · ⬜ Chưa làm
 
@@ -8,10 +8,10 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 | Giai đoạn | Trạng thái |
 |---|---|
 | 1 – Nền tảng | **Hoàn thành** (trừ bộ cài NSIS — xem dưới) |
-| 2 – AI | **Phần lõi hoàn thành** — đã kiểm thử với máy chủ AI giả lập; **chưa kiểm thử với OpenAI/Gemini thật** (không có API key). Tạo đề theo ma trận/trộn đề: làm ở Giai đoạn 4; chấm điểm tự động: Giai đoạn 5. |
+| 2 – AI | **Phần lõi hoàn thành** — đã kiểm thử với máy chủ AI giả lập; **chưa kiểm thử với OpenAI/Gemini thật** (không có API key). Tạo đề theo ma trận/trộn đề: làm ở Giai đoạn 4; chấm điểm tự động: làm ở Giai đoạn 5. |
 | 3 – Học liệu | **Hoàn thành phần lõi** — thư viện học liệu, OCR ngoại tuyến, ảnh → bài toán (AI, kiểm thử với giả lập), công cụ Toán. Chưa có: OCR PDF scan, nhận dạng chữ viết tay/công thức ngoại tuyến. |
 | 4 – Tài liệu | **Hoàn thành phần lõi** — Word (công thức OMML sửa được), PDF, HTML5, tạo đề theo ma trận nhiều mã đề + đáp án, thiết kế & trình chiếu slide, xuất PowerPoint. **Chưa mở thử trong Microsoft Word/PowerPoint** (chỉ kiểm bằng LibreOffice + Chromium). |
-| 5 – Lớp học tương tác | ⬜ Chưa làm |
+| 5 – Lớp học tương tác | **Hoàn thành phần lõi** — trang web học sinh (QR/mã 6 số, không cài đặt), WebSocket thời gian thực, chấm tự động + chấm tay tự luận, quản lý lớp/học sinh, thống kê, chính sách lưu trữ/xóa dữ liệu. Đã kiểm thử E2E với Chromium giả lập điện thoại; **chưa thử trên điện thoại thật qua Wi-Fi trường** và chưa thử tải lớn (40+ học sinh đồng thời). |
 | 6 – PowerPoint & SCORM | ⬜ Chưa làm |
 | 7 – Hoàn thiện | ⬜ Chưa làm |
 
@@ -121,9 +121,39 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 - Tạo đề chỉ **chọn và sắp xếp** câu đã có trong ngân hàng, không tự sinh hay sửa câu.
 - Câu ghép đôi/điền khuyết có thể đưa vào đề nhưng chưa theo cấu trúc chuẩn 2025 (không có trong cấu trúc 2025).
 
+## Giai đoạn 5 — chi tiết
+| Chức năng | Trạng thái | Bằng chứng |
+|---|---|---|
+| Chấm điểm thuần (`packages/ai-engine/src/grading.ts`): trắc nghiệm, Đúng/Sai thang 2025, trả lời ngắn (số `1,5`=`1.5`=`3/2`, văn bản chuẩn hóa), điền khuyết/ghép đôi theo tỉ lệ, tự luận chờ chấm tay; câu hỏi gửi học sinh không chứa đáp án | ✅ | `packages/ai-engine/test/grading.test.ts` (5 test) |
+| CSDL `003_classroom.sql`: lớp, học sinh (mã riêng), phiên, câu hỏi phiên (bản sao), người tham gia (token băm), bài làm; xóa dây chuyền | ✅ | migration chạy trên CSDL dev + test |
+| API lớp/học sinh: CRUD, dán danh sách hàng loạt (bỏ STT, cột phụ), cấp lại mã, lưu trữ, giới hạn 100 HS/lớp, chặn `< >`, chỉ chủ sở hữu (404 với người khác), cần bản quyền | ✅ | `apps/server/test/classroom.test.ts` |
+| API phiên trực tiếp: tạo từ câu hỏi (từ chối câu không nhất quán), mã 6 số duy nhất giữa phiên mở, mở/đóng/công bố câu, kết thúc, xóa, mời ra, chấm tay, CSV (BOM, chống chèn công thức) | ✅ | test (11 test file classroom) + E2E |
+| API học sinh `/api/play/*`: xem phiên theo mã, vào lớp theo mã học sinh (không lộ danh sách) hoặc tên (chống trùng), vào lại = token mới (token cũ mất hiệu lực), nộp/nộp lại khi câu mở, trạng thái không lộ đáp án trước khi công bố | ✅ | test + E2E |
+| WebSocket `/ws/live`: xác thực khung đầu (JWT giáo viên + quyền phiên / token học sinh), chỉ gửi thông báo "có thay đổi", đóng 4001 khi token hết hạn, 4004 khi bị mời ra, ping 30 s, trạng thái trực tuyến | ✅ | test (ws thật) + E2E |
+| Chính sách lưu trữ: tự kết thúc phiên > 12 giờ, xóa phiên kết thúc > 365 ngày (cấu hình được), nhật ký kiểm toán | ✅ | test |
+| `apps/student-web`: trang học sinh di động (React + KaTeX, CSP chặt, cùng origin), 6 dạng câu, kết nối lại + hỏi lại 4 s khi mất WebSocket, giữ phiên khi tải lại trang | ✅ | E2E 2 học sinh (Chromium, Pixel 7), không lỗi console; ảnh `21-student-phone.png` |
+| Desktop **Quản lý lớp học và học sinh** | ✅ | E2E + ảnh `19-classes.png` |
+| Desktop **Lớp học tương tác trực tiếp**: chọn câu từ ngân hàng, mã + QR, điều khiển câu, phân bố trả lời, bảng bài làm + chấm tự luận, màn hình chiếu, CSV | ✅ | E2E + ảnh `20-live-control.png`, `22-projector.png` |
+| `LiveSocket` (main process): token chỉ ở main, tự làm mới token và kết nối lại | ✅ | `apps/desktop/test/live-socket.test.ts` |
+| Desktop **Thống kê kết quả**: tổng quan, theo phiên, theo mức độ/dạng câu, theo học sinh, CSV | ✅ | E2E (kiểm tra số liệu 92,3% / 7,7%) + ảnh `23-stats.png` |
+
+**Lỗi phát hiện và đã sửa trong Giai đoạn 5:**
+- Học sinh dán cùng lúc có cùng `created_at` (thời điểm giao dịch) ⇒ thứ tự danh sách sai ⇒ dùng `clock_timestamp()`.
+- `fetch().text()` bỏ BOM ⇒ CSV bảng điểm mở bằng Excel sai tiếng Việt ⇒ thêm lại BOM khi lưu.
+- Màn hình chiếu lặp đề câu ghép đôi khi công bố ⇒ chỉ hiện đáp án.
+- Màn hình giáo viên tải lại theo từng sự kiện ⇒ có thể chạm giới hạn 300 yêu cầu/phút/IP khi cả lớp nộp cùng lúc ⇒ gộp sự kiện (≤ 2 lần/giây).
+
+**Giới hạn trung thực của Giai đoạn 5:**
+- Chưa thử trên điện thoại thật, mạng Wi-Fi trường, hay tải lớn (40+ học sinh đồng thời). Kiểm thử E2E dùng Chromium giả lập Pixel 7 với 2 học sinh.
+- Sự kiện thời gian thực nằm trong bộ nhớ **một** tiến trình máy chủ (không chạy được nhiều instance sau cân bằng tải).
+- Học sinh cần mở được địa chỉ máy chủ: phải đặt `PUBLIC_BASE_URL` (LAN hoặc tên miền HTTPS); với `localhost` ứng dụng hiển thị cảnh báo.
+- Mã học sinh là "mật khẩu" duy nhất: ai biết mã có thể vào thay; giáo viên cấp lại mã khi bị lộ.
+- Chấm trả lời ngắn chỉ so khớp số/văn bản chuẩn hóa (không hiểu biểu thức tương đương như `x=2` và `2`): giáo viên sửa điểm khi cần.
+- Câu hỏi phiên là bản sao lúc tạo phiên; chưa có chế độ học sinh tự làm theo tốc độ riêng (chỉ giáo viên điều khiển từng câu).
+
 ## Lệnh tái hiện kiểm thử
 ```bash
-pnpm build && pnpm typecheck && pnpm lint && pnpm test   # 132 test / 15 file (cần PostgreSQL, xem README; test LibreOffice tự bỏ qua nếu không có soffice)
+pnpm build && pnpm typecheck && pnpm lint && pnpm test   # 150 test / 18 file (cần PostgreSQL, xem README; test LibreOffice tự bỏ qua nếu không có soffice)
 # E2E (cần server chạy ở :8787 và Super Admin owner@edu.local / OwnerPass2026 hoặc biến E2E_ADMIN_*):
 pnpm test:e2e:desktop                            # Giai đoạn 1: 12 bước
 # Giai đoạn 2: server phải chạy với OPENAI_BASE_URL=http://127.0.0.1:8799/v1 và mock:
@@ -131,6 +161,8 @@ node tests/e2e/mock-ai-server.mjs 8799 &
 pnpm test:e2e:ai                                 # 7 bước
 pnpm test:e2e:phase3                             # 11 bước (cùng điều kiện như trên)
 pnpm test:e2e:phase4                             # 9 bước: xuất Word/PDF/HTML5, tạo đề, trình chiếu, PowerPoint (pdftotext/pdfinfo dùng nếu có)
+pnpm test:e2e:phase5                             # 9 bước: lớp/học sinh, phiên trực tiếp, 2 học sinh Chromium, chấm, CSV, thống kê
+# Giới hạn xác thực 50 lần/15 phút/IP: chạy liên tiếp nhiều bộ E2E thì khởi động lại server dev giữa các bộ.
 ```
 
 ## File chính đã tạo
@@ -143,25 +175,26 @@ pnpm test:e2e:phase4                             # 9 bước: xuất Word/PDF/HT
 - `tests/e2e/desktop.e2e.cjs`, `.github/workflows/ci.yml`, `docs/*`
 - Giai đoạn 3: `packages/math-engine/src/{expr,analysis,fraction,solve}.ts`, `packages/ai-engine/src/image-problem.ts`, `apps/desktop/electron/{library-store,ocr,ocr-worker}.ts`, `apps/desktop/scripts/prepare-ocr.mjs`, `apps/desktop/src/pages/{LibraryPage,ScanPage,MathToolsPage}.tsx`, `apps/desktop/src/components/LibraryPicker.tsx`, `tests/e2e/phase3.e2e.cjs`
 - Giai đoạn 4: `packages/document-export/src/{model,omml,docx,html,katex-css,exam,lesson,slides}.ts`, `apps/desktop/electron/{export-service,deck-store,slides-export}.ts`, `apps/desktop/scripts/prepare-export.mjs`, `apps/desktop/src/pages/{ExportPage,SlidesPage}.tsx`, `apps/desktop/src/components/SlideView.tsx`, `tests/e2e/phase4.e2e.cjs`
+- Giai đoạn 5: `packages/ai-engine/src/grading.ts`, `packages/database/migrations/003_classroom.sql`, `apps/server/src/routes/{classes,live,stats}.ts`, `apps/server/src/live/{bus,ws-hub,retention}.ts`, `apps/student-web/*`, `apps/desktop/electron/live-socket.ts`, `apps/desktop/src/pages/{ClassesPage,LiveClassPage,StatsPage}.tsx`, `apps/desktop/src/components/BarList.tsx`, `apps/desktop/src/lib/live-types.ts`, `docs/DATA_POLICY.md`, `tests/e2e/phase5.e2e.cjs`
 - Giai đoạn 2: `packages/ai-engine/src/*`, `packages/database/migrations/002_ai.sql`, `apps/server/src/{services/ai-service,routes/ai,lib/secret-box,middleware/license}.ts`, `apps/desktop/electron/{doc-extract,content-store}.ts`, `apps/desktop/src/pages/{AiSettingsPage,LessonAiPage,QuestionBankPage}.tsx`, `apps/desktop/src/components/{MathText,LessonPlanView,QuestionView,QuestionEditor,SourceDocPicker}.tsx`, `tests/e2e/{ai.e2e.cjs,mock-ai-server.mjs}` (mock CHỈ dùng kiểm thử)
 
 ## Lỗi/hạn chế còn tồn tại
 1. Bộ cài NSIS/Portable chưa được tạo (xem trên).
 2. Chưa có biểu tượng ứng dụng riêng (`build-resources/icon.ico`).
 3. Trên Linux không có keyring: phải đăng nhập lại mỗi lần mở app (có thông báo + nút "Đăng nhập lại"). Windows dùng DPAPI nên không bị.
-4. Rate limit dùng bộ nhớ trong tiến trình — khi chạy nhiều instance server cần store dùng chung (Redis).
+4. Rate limit và sự kiện lớp học trực tiếp dùng bộ nhớ trong tiến trình — khi chạy nhiều instance server cần store/kênh dùng chung (Redis).
 5. Khóa ký trong repo (`apps/desktop/resources/license-public-keys.pem`) là khóa **phát triển**; môi trường sản xuất phải tự sinh khóa và build lại desktop.
-6. Chính sách lưu trữ/xóa dữ liệu học sinh: chưa áp dụng vì chưa có dữ liệu học sinh (Giai đoạn 5).
+6. Chính sách lưu trữ/xóa dữ liệu học sinh: đã áp dụng ở Giai đoạn 5 (docs/DATA_POLICY.md).
 
 7. AI chưa được thử với OpenAI/Gemini thật (thiếu API key) — có thể khác biệt nhỏ về định dạng phản hồi của mô hình mới; lớp sửa JSON + schema sẽ báo lỗi rõ thay vì hiển thị sai.
-8. Chưa có chấm điểm tự động bài làm học sinh (Giai đoạn 5).
+8. Chấm tự động đã có (Giai đoạn 5); trả lời ngắn chỉ so khớp số/văn bản chuẩn hóa.
 9. OCR ngoại tuyến chỉ có tiếng Việt và tiếng Anh; chữ viết tay/công thức cần AI. Bộ cài tăng ~7 MB vì lõi Tesseract + dữ liệu ngôn ngữ.
 10. Mở tệp bằng ứng dụng mặc định và chọn tệp qua hộp thoại hệ điều hành chưa kiểm thử tự động (E2E thay hộp thoại bằng đường dẫn cố định).
 
 11. Công thức trong tệp PowerPoint là ảnh (mã LaTeX trong ghi chú); OMML/PPTX chưa được mở trong Microsoft Office thật.
 12. Sửa lỗi phát hiện trong Giai đoạn 4: nhật ký `ai_usage` ghi song song nên thứ tự lần thử (chính → dự phòng) có thể đảo ⇒ nay ghi tuần tự (test `ai.test.ts` từng chập chờn vì lỗi này).
 
-## Việc tiếp theo (Giai đoạn 5 – Lớp học tương tác)
-1. Ứng dụng web học sinh (không cài đặt): vào lớp bằng mã/QR, WebSocket thời gian thực, giáo viên điều khiển câu hỏi (dùng lại slide câu hỏi).
-2. Quản lý lớp/học sinh, chấm tự động trắc nghiệm/Đúng-Sai/trả lời ngắn, thống kê kết quả.
-3. Chính sách lưu trữ/xóa dữ liệu học sinh.
+## Việc tiếp theo (Giai đoạn 6 – PowerPoint Add-in & SCORM)
+1. `apps/powerpoint-addin`: manifest Office.js + task pane riêng (không phải giao diện Electron): chèn câu hỏi/slide từ máy chủ, phương trình gốc PowerPoint nếu API cho phép; hướng dẫn sideload.
+2. `packages/scorm`: đóng gói bài giảng/câu hỏi thành SCORM 1.2 (và 2004 nếu kịp) với `imsmanifest.xml` hợp lệ + runtime API (LMSInitialize/LMSSetValue…); kiểm tra bằng LMS thật (vd. Moodle chạy cục bộ) — ghi rõ nếu không có LMS để thử.
+3. Thử Giai đoạn 5 trên điện thoại thật / tải 40+ học sinh nếu có điều kiện.

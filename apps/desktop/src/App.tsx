@@ -17,6 +17,9 @@ import { LibraryPage } from './pages/LibraryPage';
 import { MathToolsPage } from './pages/MathToolsPage';
 import { ExportPage } from './pages/ExportPage';
 import { SlidesPage } from './pages/SlidesPage';
+import { LiveClassPage } from './pages/LiveClassPage';
+import { ClassesPage } from './pages/ClassesPage';
+import { StatsPage } from './pages/StatsPage';
 import { ScanPage } from './pages/ScanPage';
 
 export function App() {
@@ -109,6 +112,9 @@ export function App() {
           <Route path="/scan" element={<ScanPage />} />
           <Route path="/export" element={<ExportPage />} />
           <Route path="/slides" element={<SlidesPage />} />
+          <Route path="/live-class" element={<LiveClassPage />} />
+          <Route path="/classes" element={<ClassesPage />} />
+          <Route path="/stats" element={<StatsPage />} />
           {MODULES.filter((m) => !IMPLEMENTED.has(m.id)).map((m) => (
             <Route key={m.id} path={m.path} element={<PlannedModulePage moduleId={m.id} />} />
           ))}
