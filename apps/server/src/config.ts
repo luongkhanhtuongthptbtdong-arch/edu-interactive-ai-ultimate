@@ -37,6 +37,10 @@ const envSchema = z.object({
   STUDENT_DATA_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(365),
   /** Phiên đang mở quá số giờ này sẽ tự kết thúc. */
   LIVE_SESSION_MAX_HOURS: z.coerce.number().int().min(1).max(168).default(12),
+  /** Giới hạn chung cho /api mỗi phút: tính theo từng tài khoản khi có access token hợp lệ, theo IP khi chưa đăng nhập. */
+  RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).max(1000000).default(300),
+  /** Số lượt vào lớp mỗi phút từ một IP (cả trường thường chung một IP NAT). */
+  LIVE_JOIN_LIMIT_PER_IP: z.coerce.number().int().min(1).max(1000000).default(400),
   TLS_CERT_FILE: z.string().optional(),
   TLS_KEY_FILE: z.string().optional(),
 });

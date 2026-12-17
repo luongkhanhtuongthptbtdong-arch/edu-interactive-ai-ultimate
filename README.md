@@ -2,7 +2,10 @@
 
 Nền tảng AI tương tác dành cho giáo viên phổ thông — ứng dụng Windows 10/11 (64-bit) với hệ thống bản quyền tập trung do một chủ sở hữu duy nhất (Super Admin) quản lý.
 
-> **Trạng thái hiện tại: Giai đoạn 1–5 đã lập trình và kiểm thử** (nền tảng & bản quyền; AI soạn giáo án/câu hỏi — mới thử với máy AI giả lập; thư viện học liệu, OCR, công cụ Toán; xuất Word/PDF/HTML5, tạo đề theo ma trận, thiết kế & trình chiếu, xuất PowerPoint; lớp học tương tác trực tiếp qua web/QR/WebSocket, quản lý lớp & học sinh, chấm tự động, thống kê). PowerPoint Add-in và SCORM **chưa được triển khai** — xem [PROJECT_STATUS.md](PROJECT_STATUS.md). Ứng dụng hiển thị trung thực trạng thái này, không có nút giả.
+> **Trạng thái: đủ 7 giai đoạn đã lập trình và kiểm thử tự động** (169 unit/integration test + 7 bộ E2E, 69 bước).
+> Đã kiểm thử tải 60–180 học sinh đồng thời và rà soát bảo mật. Bộ cài Windows NSIS + Portable đã build và kiểm tra tĩnh.
+> **Chưa thử trên môi trường thật**: cài đặt trên Windows thật, Microsoft Word/PowerPoint thật (add-in mới kiểm thử với Office.js giả lập), OpenAI/Gemini thật (chưa có API key), điện thoại học sinh qua Wi-Fi trường.
+> Chi tiết và bằng chứng: [PROJECT_STATUS.md](PROJECT_STATUS.md). Ứng dụng hiển thị trung thực trạng thái, không có nút giả.
 
 ## Cấu trúc
 
@@ -22,7 +25,9 @@ packages/
   scorm/              Đóng gói SCORM 1.2 / 2004 3rd Edition (manifest + XSD chuẩn, trình phát SCO tự chấm)
 docs/                 Tài liệu kiến trúc, triển khai, build, bản quyền, hướng dẫn sử dụng
 scripts/              Sinh cặp khóa ký bản quyền
-tests/e2e/            Kiểm thử E2E ứng dụng Electron thật
+tests/e2e/            Kiểm thử E2E ứng dụng Electron thật (+ Moodle thật cho SCORM)
+tests/load/           Kiểm thử tải lớp học trực tiếp (REST + WebSocket) trên máy chủ thật
+tests/packaging/      Kiểm tra bộ cài Windows (tĩnh, chạy được trên Linux) + cài/gỡ thật trên Windows (CI)
 ```
 
 ## Bắt đầu nhanh (môi trường phát triển)
@@ -53,6 +58,8 @@ pnpm test:e2e:ai        # E2E AI + pnpm test:e2e:phase3 / phase4 / phase5 — se
 pnpm test:e2e:phase6    # Desktop → gói SCORM + kiểm XSD; đặt MOODLE_URL/MOODLE_DIR để thử luôn trên Moodle thật (docs/DEPLOYMENT.md mục 11)
 pnpm test:e2e:addin     # Task pane PowerPoint với Office.js GIẢ LẬP (cần build apps/powerpoint-addin) — chưa phải PowerPoint thật
 # Mỗi lần chạy E2E đăng nhập nhiều lần: giới hạn 50 lần xác thực/15 phút/IP — chạy liên tiếp nhiều bộ thì khởi động lại server dev giữa các bộ.
+pnpm test:load -- --students 60   # kiểm thử tải trên máy chủ đang chạy (docs/LOAD_TEST.md)
+pnpm test:packaging:win           # kiểm tra bộ cài trong apps/desktop/release (cần 7z + pefile)
 # Tuỳ chọn: cài LibreOffice (soffice) để test DOCX chạy kiểm tra mở tệp thật; poppler-utils (pdftotext/pdfinfo) cho E2E Giai đoạn 4.
 ```
 
@@ -64,4 +71,7 @@ pnpm test:e2e:addin     # Task pane PowerPoint với Office.js GIẢ LẬP (cầ
 - [Build Windows (NSIS + Portable)](docs/WINDOWS_BUILD.md)
 - [Hướng dẫn sử dụng](docs/USER_GUIDE.md)
 - [Chính sách dữ liệu học sinh](docs/DATA_POLICY.md)
+- [Rà soát bảo mật](docs/SECURITY.md)
+- [Kiểm thử tải](docs/LOAD_TEST.md)
+- [Nhật ký thay đổi](CHANGELOG.md)
 - [Trạng thái dự án](PROJECT_STATUS.md)

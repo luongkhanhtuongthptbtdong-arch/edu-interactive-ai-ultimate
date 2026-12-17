@@ -447,10 +447,11 @@ const joinInput = z.object({
 export function liveStudentRouter(ctx: AppContext) {
   const r = Router();
   const test = ctx.config.NODE_ENV === 'test';
-  // Cả lớp thường dùng chung một IP (NAT Wi-Fi trường): giới hạn đủ rộng cho ~100 học sinh nhưng chặn dò mã.
+  // Cả trường thường dùng chung một IP (NAT): mặc định 400 lượt/phút, đủ cho nhiều lớp vào cùng lúc.
+  // Mã 6 chữ số có 10^6 khả năng nên tốc độ này vẫn làm việc dò mã vô ích (phiên còn tự hết hạn).
   const joinLimiter = rateLimit({
     windowMs: 60_000,
-    limit: test ? 10_000 : 120,
+    limit: ctx.config.LIVE_JOIN_LIMIT_PER_IP,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: { error: { code: 'rate_limited', message: 'Quá nhiều lượt vào lớp từ mạng này. Vui lòng đợi một phút.' } },

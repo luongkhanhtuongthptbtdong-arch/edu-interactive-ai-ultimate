@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import { rateLimit } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { errorHandler, notFound } from './lib/errors.js';
 import type { AppContext } from './lib/context.js';
 import { authRouter } from './routes/auth.js';
@@ -51,10 +51,20 @@ export function createApp(ctx: AppContext) {
   app.use(
     '/api',
     rateLimit({
-      // API học sinh có giới hạn riêng theo từng học sinh (cả lớp thường chung một IP qua NAT).
-      skip: (req) => req.path === '/play/state' || req.path === '/play/answer',
+      // API học sinh có bộ giới hạn riêng (vào lớp: theo IP; làm bài: theo từng học sinh) vì cả trường thường chung một IP NAT.
+      skip: (req) => req.path.startsWith('/play/'),
+      // Nhiều giáo viên cùng trường chung một IP: yêu cầu có access token HỢP LỆ (đã kiểm chữ ký) được tính theo
+      // tài khoản; token giả/hết hạn hoặc chưa đăng nhập thì tính theo IP, nên không thể lách bằng token bịa.
+      keyGenerator: async (req) => {
+        const h = req.headers.authorization;
+        if (h?.startsWith('Bearer ')) {
+          const claims = await ctx.tokens.verifyAccess(h.slice(7)).catch(() => null);
+          if (claims) return `u:${claims.sub}`;
+        }
+        return `ip:${ipKeyGenerator(req.ip ?? '')}`;
+      },
       windowMs: 60_000,
-      limit: ctx.config.NODE_ENV === 'test' ? 10_000 : 300,
+      limit: ctx.config.RATE_LIMIT_PER_MIN,
       standardHeaders: 'draft-7',
       legacyHeaders: false,
       message: { error: { code: 'rate_limited', message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau.' } },

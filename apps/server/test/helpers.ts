@@ -18,6 +18,8 @@ export async function setup(envOverrides: Record<string, string> = {}, opts: { a
     DATABASE_URL: TEST_DB,
     JWT_SECRET: 'test-secret-test-secret-test-secret-123',
     LICENSE_SIGNING_PRIVATE_KEY: kp.privateKeyPem,
+    RATE_LIMIT_PER_MIN: '100000',
+    LIVE_JOIN_LIMIT_PER_IP: '100000',
     ...envOverrides,
   });
   const db: Db = createPool(config.DATABASE_URL, 5);

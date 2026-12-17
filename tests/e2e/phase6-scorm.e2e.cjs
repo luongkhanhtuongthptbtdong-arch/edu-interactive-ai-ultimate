@@ -15,7 +15,10 @@ const assert = require('node:assert/strict');
 
 const ROOT = path.resolve(__dirname, '../..');
 const DESKTOP = path.join(ROOT, 'apps/desktop');
-const electronBin = require(require.resolve('electron', { paths: [DESKTOP] }));
+// EDU_E2E_PACKAGED=<đường dẫn tệp chạy đã đóng gói> để kiểm thử bản build (tài nguyên lấy từ process.resourcesPath).
+const PACKAGED = process.env.EDU_E2E_PACKAGED;
+const electronBin = PACKAGED || require(require.resolve('electron', { paths: [DESKTOP] }));
+const electronArgs = PACKAGED ? ['--no-sandbox'] : [DESKTOP, '--no-sandbox'];
 const JSZip = require(require.resolve('jszip', { paths: [DESKTOP] }));
 const SERVER = process.env.EDU_SERVER_URL ?? 'http://localhost:8787';
 const ADMIN = { email: process.env.E2E_ADMIN_EMAIL ?? 'owner@edu.local', password: process.env.E2E_ADMIN_PASSWORD ?? 'OwnerPass2026' };
@@ -72,7 +75,7 @@ function validateManifest(zipPath, version) {
   const bankFile = out('ngan-hang.json');
   writeFileSync(bankFile, JSON.stringify({ format: 'edu-interactive.question-bank', version: 1, items: bank }));
 
-  const app = await _electron.launch({ executablePath: electronBin, args: [DESKTOP, '--no-sandbox'], env: { ...process.env, EDU_USER_DATA_DIR: userData, EDU_SERVER_URL: SERVER } });
+  const app = await _electron.launch({ executablePath: electronBin, args: electronArgs, env: { ...process.env, EDU_USER_DATA_DIR: userData, EDU_SERVER_URL: SERVER } });
   const win = await app.firstWindow();
   await win.setViewportSize({ width: 1500, height: 940 }).catch(() => undefined);
   const nav = (name) => win.getByRole('navigation', { name: 'Phân hệ' }).getByRole('link', { name }).click();

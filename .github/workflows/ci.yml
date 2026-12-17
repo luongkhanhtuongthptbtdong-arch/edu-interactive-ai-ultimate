@@ -50,6 +50,14 @@ jobs:
         shell: bash
         run: printf '%s\n' "$LICENSE_PUBLIC_KEYS_PEM" > apps/desktop/resources/license-public-keys.pem
       - run: pnpm --filter @edu/desktop run dist:win
+      # Kiểm tra tĩnh cấu trúc bộ cài (7-Zip có sẵn trên windows-latest)
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pefile
+      - run: python tests/packaging/verify-win-installer.py apps/desktop/release
+        env: { PYTHONUTF8: "1" }
+      # Cài đặt / chạy / gỡ cài đặt thật trên Windows
+      - run: pwsh -File tests/packaging/windows-install-smoke.ps1 -Release apps/desktop/release
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installers

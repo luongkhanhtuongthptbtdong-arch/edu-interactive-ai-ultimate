@@ -45,7 +45,7 @@
 `auth:login` (IPC) → main gọi `POST /api/auth/login` → nhận access token (15 phút, chỉ giữ trong RAM của main) + refresh token (30 ngày, lưu mã hóa bằng `safeStorage`/DPAPI). Refresh token xoay vòng mỗi lần dùng; dùng lại token cũ ⇒ thu hồi cả "họ" token.
 
 ### Kích hoạt & check-in bản quyền
-Xem [LICENSING.md](LICENSING.md).
+Xem [LICENSING.md](LICENSING.md) và rà soát bảo mật tổng thể [SECURITY.md](SECURITY.md).
 
 ## Công nghệ đã dùng (Giai đoạn 1)
 
@@ -96,7 +96,7 @@ Xem [LICENSING.md](LICENSING.md).
 - **Chấm điểm** (`packages/ai-engine/src/grading.ts`, thuần, có test): trắc nghiệm theo chỉ số; Đúng/Sai theo thang 2025 (1/2/3/4 ý = 10/25/50/100%); trả lời ngắn so khớp số (dấu phẩy/chấm, phân số, dung sai làm tròn) hoặc văn bản chuẩn hóa (NFC, bỏ `$`, khoảng trắng, chữ hoa); điền khuyết/ghép đôi theo tỉ lệ; tự luận `score = null` chờ giáo viên. Giáo viên ghi đè được mọi điểm. Câu ghép đôi trộn cột phải bằng `right_order` lưu trong CSDL (không bao giờ trùng thứ tự gốc).
 - **Câu hỏi gửi học sinh** dựng lại bằng `toStudentQuestion()` (danh sách trường cho phép) — test khẳng định không có `answerIndex/correct/answer/explanation/rubric/pairs`.
 - **CSDL** (`003_classroom.sql`): `classes`, `students` (mã duy nhất trong lớp), `live_sessions` (mã 6 số duy nhất giữa các phiên đang mở — chỉ mục riêng phần), `session_questions` (bản sao câu hỏi tại thời điểm tạo ⇒ sửa ngân hàng không ảnh hưởng điểm cũ), `participants`, `responses` (duy nhất theo câu × học sinh, nộp lại = ghi đè khi câu còn mở). Xóa dây chuyền theo chính sách dữ liệu.
-- **Giới hạn tần suất**: API học sinh bỏ qua giới hạn chung theo IP (NAT trường học) và dùng giới hạn theo token; vào lớp 120/phút/IP. Desktop gộp sự kiện dồn dập thành ≤ 2 lần tải lại/giây.
+- **Giới hạn tần suất**: giới hạn chung `RATE_LIMIT_PER_MIN` tính theo tài khoản khi access token hợp lệ (kiểm chữ ký trước), theo IP khi chưa đăng nhập. API học sinh `/api/play/*` không tính vào giới hạn chung mà dùng giới hạn riêng: vào lớp `LIVE_JOIN_LIMIT_PER_IP` (mặc định 400/phút/IP, vì cả trường chung NAT), làm bài 90/phút/học sinh. Desktop gộp sự kiện dồn dập thành ≤ 2 lần tải lại/giây. Kết quả đo tải: [LOAD_TEST.md](LOAD_TEST.md).
 - **Thống kê**: tính trên câu đã mở; không nộp = 0; tự luận chưa chấm loại khỏi tử và mẫu (đếm riêng). Biểu đồ thanh một chuỗi (`components/BarList.tsx`) luôn kèm bảng số liệu.
 
 ## Giai đoạn 6 — SCORM và PowerPoint Add-in

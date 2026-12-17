@@ -22,8 +22,11 @@ extraResources:
   - from: export-dist
     to: export
 asar: true
+# Ứng dụng không dùng electron-updater: kiểm tra cập nhật qua API máy chủ (/api/versions/latest), nên không sinh latest.yml.
+publish: null
 npmRebuild: false
 win:
+  icon: build-resources/icon.ico
   target:
     - target: nsis
       arch: [x64]
@@ -41,9 +44,12 @@ nsis:
   uninstallDisplayName: EDU INTERACTIVE AI ULTIMATE
   deleteAppDataOnUninstall: false
   language: "1066"
+  installerIcon: build-resources/icon.ico
+  uninstallerIcon: build-resources/icon.ico
   installerLanguages: [vi_VN, en_US]
 portable:
   artifactName: EDU-Interactive-AI-Ultimate-${version}-portable.${ext}
 linux:
+  icon: build-resources/icon.png
   target: [dir]
   executableName: edu-interactive

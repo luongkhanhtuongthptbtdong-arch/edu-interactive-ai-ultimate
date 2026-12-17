@@ -1,4 +1,10 @@
-# Hướng dẫn sử dụng (Giai đoạn 1–6)
+# Hướng dẫn sử dụng — EDU INTERACTIVE AI ULTIMATE
+
+## Cài đặt trên Windows 10/11 (64-bit)
+- **Bộ cài**: chạy `EDU-Interactive-AI-Ultimate-<phiên bản>-Setup-x64.exe` → chọn ngôn ngữ → chọn thư mục → Cài đặt. Bộ cài tạo biểu tượng trên Desktop và Start Menu. Không cần quyền quản trị: ứng dụng cài cho tài khoản Windows hiện tại.
+- **Bản Portable**: chạy trực tiếp `…-portable.exe` (có thể để trên USB), không cần cài.
+- Nếu Windows hiện "Windows protected your PC" (bộ cài chưa ký số): bấm "More info" → "Run anyway". Chỉ làm vậy với tệp tải từ nguồn chính thức của trường/chủ sở hữu.
+- **Gỡ cài đặt**: Settings → Apps → "EDU INTERACTIVE AI ULTIMATE" → Uninstall. Dữ liệu cá nhân (học liệu, ngân hàng câu hỏi, cài đặt) trong `%APPDATA%\EDU INTERACTIVE AI ULTIMATE` **được giữ lại** để cài lại không mất. Muốn xóa hẳn thì xóa thư mục này sau khi gỡ.
 
 ## Giáo viên
 1. **Mở ứng dụng** → nếu cần, bấm "Máy chủ: … (thay đổi)" để nhập địa chỉ máy chủ do chủ sở hữu cung cấp → "Lưu & kiểm tra".
@@ -122,3 +128,9 @@ Nhập/kiểm tra/lưu/xóa key từng nhà cung cấp (chỉ hiện 4 ký tự 
 - PowerPoint bản cũ thiếu API cần thiết sẽ hiện thông báo và tắt chức năng tương ứng.
 - **Trạng thái**: add-in mới được kiểm thử bằng môi trường giả lập Office, chưa thử trên PowerPoint thật.
 
+
+## Câu hỏi thường gặp
+- **Học sinh không vào được lớp**: kiểm tra điện thoại và máy chủ cùng mạng (hoặc máy chủ có địa chỉ Internet), mã 6 số còn hiệu lực (phiên chưa kết thúc). Nếu cả trường dùng chung một mạng và nhiều lớp vào cùng lúc, chủ sở hữu có thể tăng `LIVE_JOIN_LIMIT_PER_IP` trên máy chủ.
+- **"Quá nhiều yêu cầu"**: đợi một phút rồi thử lại. Nếu lặp lại thường xuyên, báo chủ sở hữu tăng `RATE_LIMIT_PER_MIN`.
+- **Ứng dụng báo hết hạn dùng ngoại tuyến**: kết nối Internet rồi bấm "Xác thực lại" trong Quản lý bản quyền.
+- **Chức năng AI báo chưa cấu hình**: chủ sở hữu cần nhập API key trả phí của OpenAI/Gemini trong "Cài đặt AI". Tài khoản ChatGPT/Gemini thông thường không dùng được.

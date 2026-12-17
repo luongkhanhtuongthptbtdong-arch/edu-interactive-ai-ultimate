@@ -98,6 +98,11 @@ SUPER_ADMIN_EMAIL=... SUPER_ADMIN_PASSWORD='MatKhauMoi2026' pnpm db:seed -- --re
 3. Học sinh kết nối WebSocket `/ws/live` cùng tên miền; nếu proxy/tường lửa chặn WebSocket, trang học sinh tự chuyển sang hỏi lại định kỳ 4 giây (vẫn dùng được, chậm hơn).
 4. **Giới hạn**: sự kiện thời gian thực nằm trong bộ nhớ một tiến trình ⇒ chỉ chạy **một** tiến trình máy chủ (không cân bằng tải nhiều instance) cho đến khi bổ sung kênh dùng chung (Redis/PostgreSQL LISTEN).
 5. Chính sách lưu trữ: `STUDENT_DATA_RETENTION_DAYS` (mặc định 365), `LIVE_SESSION_MAX_HOURS` (mặc định 12) — xem [DATA_POLICY.md](DATA_POLICY.md).
+6. Giới hạn tốc độ (cả trường thường chung **một IP NAT**):
+   - `RATE_LIMIT_PER_MIN` (mặc định 300): giới hạn chung cho `/api`, tính theo từng tài khoản khi đã đăng nhập, theo IP khi chưa.
+   - `LIVE_JOIN_LIMIT_PER_IP` (mặc định 400): số lượt vào lớp mỗi phút từ một IP.
+
+   Trường lớn có nhiều lớp vào cùng lúc thì tăng `LIVE_JOIN_LIMIT_PER_IP`. Đo khả năng chịu tải bằng `pnpm test:load -- --students 60 --server https://…`; kết quả tham khảo ở [LOAD_TEST.md](LOAD_TEST.md).
 
 ## 11. PowerPoint Add-in (Office.js)
 1. Build task pane: `pnpm --filter @edu/powerpoint-addin build` (tạo `apps/powerpoint-addin/dist`). Máy chủ phục vụ tại `/addin/` (hoặc đặt `ADDIN_WEB_DIR`). Thiếu bản build ⇒ `/addin/` trả 503 kèm hướng dẫn.
@@ -124,3 +129,12 @@ MOODLE_URL=http://127.0.0.1:8090 MOODLE_DIR=/opt/lms/moodle pnpm test:e2e:phase6
 ```
 Kịch bản dùng API PHP của Moodle (`tests/e2e/moodle/setup-scorm-course.php`) để tạo khóa học, học sinh và hoạt động SCORM từ tệp .zip, rồi Playwright đăng nhập như học sinh, làm bài và đọc dữ liệu Moodle lưu (`read-tracks.php`) + điểm sổ điểm.
 
+
+## 13. Danh sách kiểm tra trước khi phát hành
+1. Sinh cặp khóa bản quyền sản xuất (`pnpm keys:generate`). Đặt khóa riêng trên máy chủ, chép khóa công khai vào `apps/desktop/resources/license-public-keys.pem` (hoặc secret CI `LICENSE_PUBLIC_KEYS_PEM`) rồi build lại Desktop.
+2. `.env` sản xuất: `NODE_ENV=production`, `JWT_SECRET` ≥ 32 ký tự ngẫu nhiên, `AI_KEYS_ENCRYPTION_KEY`, `PUBLIC_BASE_URL=https://…`, `ALLOW_SELF_REGISTRATION` theo chính sách.
+3. HTTPS hợp lệ (mục 5); `TRUST_PROXY` đúng với reverse proxy.
+4. Tạo Super Admin bằng CLI (mục 8); sao lưu CSDL **và** `AI_KEYS_ENCRYPTION_KEY`.
+5. Build bộ cài và kiểm tra: `pnpm --filter @edu/desktop dist:win`, `pnpm test:packaging:win`; nên ký số (xem [WINDOWS_BUILD.md](WINDOWS_BUILD.md)).
+6. Công bố phiên bản trong trang Quản trị → Phiên bản, để ứng dụng báo cập nhật.
+7. Đọc [SECURITY.md](SECURITY.md) mục "Chưa kiểm chứng / rủi ro còn lại".

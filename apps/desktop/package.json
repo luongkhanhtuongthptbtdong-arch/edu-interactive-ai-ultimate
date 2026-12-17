@@ -14,6 +14,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.electron.json",
     "start": "electron .",
     "dist:win": "pnpm run build && electron-builder --win nsis portable --x64",
+    "dist:win-from-linux": "pnpm run build && node scripts/dist-win-linux.cjs",
     "dist:linux-dir": "pnpm run build && electron-builder --linux dir"
   },
   "devDependencies": {

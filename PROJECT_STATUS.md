@@ -7,13 +7,13 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 ## Tổng quan giai đoạn
 | Giai đoạn | Trạng thái |
 |---|---|
-| 1 – Nền tảng | **Hoàn thành** (trừ bộ cài NSIS — xem dưới) |
+| 1 – Nền tảng | **Hoàn thành**. Bộ cài NSIS + Portable đã build và kiểm tra tĩnh ở Giai đoạn 7; **chưa cài thử trên Windows thật** |
 | 2 – AI | **Phần lõi hoàn thành** — đã kiểm thử với máy chủ AI giả lập; **chưa kiểm thử với OpenAI/Gemini thật** (không có API key). Tạo đề theo ma trận/trộn đề: làm ở Giai đoạn 4; chấm điểm tự động: làm ở Giai đoạn 5. |
 | 3 – Học liệu | **Hoàn thành phần lõi** — thư viện học liệu, OCR ngoại tuyến, ảnh → bài toán (AI, kiểm thử với giả lập), công cụ Toán. Chưa có: OCR PDF scan, nhận dạng chữ viết tay/công thức ngoại tuyến. |
 | 4 – Tài liệu | **Hoàn thành phần lõi** — Word (công thức OMML sửa được), PDF, HTML5, tạo đề theo ma trận nhiều mã đề + đáp án, thiết kế & trình chiếu slide, xuất PowerPoint. **Chưa mở thử trong Microsoft Word/PowerPoint** (chỉ kiểm bằng LibreOffice + Chromium). |
-| 5 – Lớp học tương tác | **Hoàn thành phần lõi** — trang web học sinh (QR/mã 6 số, không cài đặt), WebSocket thời gian thực, chấm tự động + chấm tay tự luận, quản lý lớp/học sinh, thống kê, chính sách lưu trữ/xóa dữ liệu. Đã kiểm thử E2E với Chromium giả lập điện thoại; **chưa thử trên điện thoại thật qua Wi-Fi trường** và chưa thử tải lớn (40+ học sinh đồng thời). |
+| 5 – Lớp học tương tác | **Hoàn thành phần lõi** — trang web học sinh (QR/mã 6 số, không cài đặt), WebSocket thời gian thực, chấm tự động + chấm tay tự luận, quản lý lớp/học sinh, thống kê, chính sách lưu trữ/xóa dữ liệu. Đã kiểm thử E2E với Chromium giả lập điện thoại; **chưa thử trên điện thoại thật qua Wi-Fi trường**. Kiểm thử tải 60–180 học sinh đồng thời: đạt (Giai đoạn 7). |
 | 6 – PowerPoint & SCORM | **Hoàn thành phần lõi** — gói SCORM 1.2 / 2004 3rd Edition (manifest hợp lệ theo XSD chính thức, **đã kiểm thử trên Moodle 4.5 thật**: điểm vào sổ điểm); PowerPoint Add-in Office.js (manifest XML + task pane riêng do máy chủ phục vụ). **Add-in chưa được thử trong Microsoft PowerPoint thật** (môi trường không có PowerPoint; kiểm thử dùng Office.js giả lập). |
-| 7 – Hoàn thiện | ⬜ Chưa làm |
+| 7 – Hoàn thiện | **Hoàn thành** — bộ cài Windows (build + kiểm tra tĩnh; cài/gỡ thật nằm trong CI nhưng chưa chạy), biểu tượng, kiểm thử tải (sửa lỗi giới hạn tốc độ), rà soát bảo mật, tài liệu phát hành, hồi quy toàn bộ |
 
 ## Giai đoạn 1 — chi tiết
 | Chức năng | Trạng thái | Bằng chứng |
@@ -40,8 +40,8 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 | Build server (tsup) + desktop (Vite + tsup) | ✅ | `pnpm build` |
 | Gói Windows `win-unpacked` + zip (electron-builder) | 🟢 | Đã build trên Linux; nội dung gói đã kiểm tra (không có khóa riêng) |
 | Gói Linux `dir` chạy được | ✅ | Smoke test Playwright trên bản đóng gói |
-| **Bộ cài NSIS + Portable** | ⛔ | Cần Wine hoạt động hoặc máy Windows. Wine trong môi trường hiện tại crash. Đã có job CI `windows-installer` (chưa chạy). |
-| Kiểm tra cài đặt/gỡ cài đặt Windows | ⛔ | Cần máy Windows — checklist trong `docs/WINDOWS_BUILD.md` |
+| **Bộ cài NSIS + Portable** | ✅ build + kiểm tra tĩnh · ⛔ chưa cài trên Windows | Giai đoạn 7: build từ Linux (`dist:win-from-linux`); `verify-win-installer.py` đạt 23/23 |
+| Kiểm tra cài đặt/gỡ cài đặt Windows | ⛔ | Đã viết `tests/packaging/windows-install-smoke.ps1` và gắn vào CI `windows-installer`, nhưng **chưa chạy** (không có máy Windows; repo chưa đẩy lên GitHub) |
 
 ## Giai đoạn 2 — chi tiết
 | Chức năng | Trạng thái | Bằng chứng |
@@ -180,9 +180,29 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 - Gói SCORM chấm trên trình duyệt học sinh: đáp án nằm trong mã gói (đã cảnh báo trong giao diện) — không dùng cho thi cử cần bảo mật.
 - Mới thử trên Moodle 4.5; chưa thử Canvas, Blackboard, SCORM Cloud. Moodle chỉ hỗ trợ một phần SCORM 2004 (gói có một SCO, không dùng sequencing phức tạp nên chạy được).
 
+## Giai đoạn 7 — chi tiết
+| Chức năng | Trạng thái | Bằng chứng |
+|---|---|---|
+| Biểu tượng ứng dụng (`build-resources/icon.ico` 16–256 px, `icon.png` 512 px) cho EXE, bộ cài, trình gỡ, Linux | ✅ | `verify-win-installer.py` đọc nhóm biểu tượng trong EXE: có 16/32/48/256 |
+| Build NSIS Setup x64 + Portable **từ Linux** không cần Wine (`apps/desktop/scripts/dist-win-linux.cjs`: trích trình gỡ bằng `UninstallerReader` JS của electron-builder) | ✅ | `apps/desktop/release/…-Setup-x64.exe` (≈129 MB), `…-portable.exe` (≈118 MB) |
+| Kiểm tra tĩnh bộ cài: NSIS-3 Unicode, trình gỡ hợp lệ, gói x64, PE x64, thông tin phiên bản, biểu tượng, đủ tài nguyên, chỉ có khóa **công khai**, không có khóa riêng/.env/TS/source map | ✅ | `pnpm test:packaging:win`: **23/23 PASS** |
+| Cài/chạy/gỡ cài đặt im lặng + Portable trên Windows | ⛔ | Script `windows-install-smoke.ps1` + bước CI đã viết, **chưa chạy** (không có Windows) |
+| Bản đóng gói (`linux-unpacked`, cùng cách tìm tài nguyên qua `process.resourcesPath` như bản Windows) chạy E2E SCORM + Moodle thật | ✅ | `EDU_E2E_PACKAGED=…/edu-interactive pnpm test:e2e:phase6`: 9/9 bước |
+| **Kiểm thử tải** lớp học trực tiếp trên máy chủ thật (REST + WebSocket): 60 HS × 8 câu; 120 HS × 6 câu; 4 lớp × 45 HS song song | ✅ | `tests/load/live-load.mjs`: 0 lỗi, số bài/số đúng khớp tuyệt đối, nộp bài p95 8–20 ms, thông báo WS p95 57–112 ms, RSS ≤ 161 MB — [docs/LOAD_TEST.md](docs/LOAD_TEST.md) |
+| **Sửa lỗi** giới hạn tốc độ (phát hiện nhờ kiểm thử tải): 120 HS chung IP ⇒ 60 em bị 429; giới hạn chung theo IP tính cả giáo viên đã đăng nhập. Nay: theo tài khoản khi JWT hợp lệ, theo IP khi chưa/giả mạo; `/api/play/*` có giới hạn riêng; cấu hình `RATE_LIMIT_PER_MIN`, `LIVE_JOIN_LIMIT_PER_IP` | ✅ | `apps/server/test/ratelimit.test.ts` (3 test: tách theo tài khoản, token giả không lách được, học sinh không bị giới hạn chung) + chạy lại tải 120 HS: 0 lỗi |
+| Rà soát bảo mật: `pnpm audit --prod` 0 lỗ hổng; vá `semver` (override); SQL tham số hóa; RBAC; header; Electron; log + `pg_dump` không chứa API key/mật khẩu | ✅ | [docs/SECURITY.md](docs/SECURITY.md) |
+| CI: job Windows chạy thêm kiểm tra tĩnh + cài/gỡ thật | 🟡 | YAML hợp lệ; **chưa chạy trên GitHub Actions** |
+| Tài liệu phát hành: CHANGELOG, SECURITY, LOAD_TEST, WINDOWS_BUILD, DEPLOYMENT §13 (danh sách kiểm tra phát hành), USER_GUIDE (cài đặt, câu hỏi thường gặp), README | ✅ | — |
+| Hồi quy toàn bộ | ✅ | build/typecheck/lint sạch; **169/169** test (22 tệp); E2E desktop 12, ai 7, phase3 11, phase4 9, phase5 9, phase6 13 (4 Desktop + 9 Moodle), addin 8: tất cả đạt |
+
+**Lỗi phát hiện và đã sửa trong Giai đoạn 7:**
+- Giới hạn tốc độ quá chặt với trường dùng chung IP NAT (xem bảng).
+- electron-builder dừng sau khi tạo bộ cài vì cấu hình publish (`Cannot read properties of null (reading 'channel')`) ⇒ đặt `publish: null`, vì ứng dụng kiểm tra cập nhật qua API máy chủ, không dùng electron-updater.
+- `verify-win-installer.py` chỉ tìm `7z` trong PATH và đọc đầu ra theo bảng mã hệ thống ⇒ thêm đường dẫn 7-Zip mặc định của Windows và đọc UTF-8 (để chạy được trên CI Windows).
+
 ## Lệnh tái hiện kiểm thử
 ```bash
-pnpm build && pnpm typecheck && pnpm lint && pnpm test   # 166 test / 21 file (test SCORM cần xmllint + Chromium của Playwright) (cần PostgreSQL, xem README; test LibreOffice tự bỏ qua nếu không có soffice)
+pnpm build && pnpm typecheck && pnpm lint && pnpm test   # 169 test / 22 file (test SCORM cần xmllint + Chromium của Playwright) (cần PostgreSQL, xem README; test LibreOffice tự bỏ qua nếu không có soffice)
 # E2E (cần server chạy ở :8787 và Super Admin owner@edu.local / OwnerPass2026 hoặc biến E2E_ADMIN_*):
 pnpm test:e2e:desktop                            # Giai đoạn 1: 12 bước
 # Giai đoạn 2: server phải chạy với OPENAI_BASE_URL=http://127.0.0.1:8799/v1 và mock:
@@ -194,6 +214,9 @@ pnpm test:e2e:phase5                             # 9 bước: lớp/học sinh, 
 pnpm test:e2e:phase6                             # 4 bước Desktop → gói SCORM 1.2/2004 + XSD; thêm 9 bước Moodle nếu đặt MOODLE_URL, MOODLE_DIR
 pnpm test:e2e:addin                              # 8 bước task pane PowerPoint (Office.js GIẢ LẬP)
 # Moodle cục bộ (xem docs/DEPLOYMENT.md mục 11): php admin/cli/install.php ... && php -S 127.0.0.1:8090
+pnpm test:load -- --students 60 --questions 8   # Giai đoạn 7: kiểm thử tải trên máy chủ đang chạy
+pnpm --filter @edu/desktop dist:win-from-linux && pnpm test:packaging:win   # bộ cài Windows + 23 kiểm tra tĩnh (cần 7z, pefile)
+# Bản đóng gói: pnpm --filter @edu/desktop dist:linux-dir rồi EDU_E2E_PACKAGED=$PWD/apps/desktop/release/linux-unpacked/edu-interactive pnpm test:e2e:phase6
 # Giới hạn xác thực 50 lần/15 phút/IP: chạy liên tiếp nhiều bộ E2E thì khởi động lại server dev giữa các bộ.
 ```
 
@@ -209,11 +232,12 @@ pnpm test:e2e:addin                              # 8 bước task pane PowerPoin
 - Giai đoạn 4: `packages/document-export/src/{model,omml,docx,html,katex-css,exam,lesson,slides}.ts`, `apps/desktop/electron/{export-service,deck-store,slides-export}.ts`, `apps/desktop/scripts/prepare-export.mjs`, `apps/desktop/src/pages/{ExportPage,SlidesPage}.tsx`, `apps/desktop/src/components/SlideView.tsx`, `tests/e2e/phase4.e2e.cjs`
 - Giai đoạn 5: `packages/ai-engine/src/grading.ts`, `packages/database/migrations/003_classroom.sql`, `apps/server/src/routes/{classes,live,stats}.ts`, `apps/server/src/live/{bus,ws-hub,retention}.ts`, `apps/student-web/*`, `apps/desktop/electron/live-socket.ts`, `apps/desktop/src/pages/{ClassesPage,LiveClassPage,StatsPage}.tsx`, `apps/desktop/src/components/BarList.tsx`, `apps/desktop/src/lib/live-types.ts`, `docs/DATA_POLICY.md`, `tests/e2e/phase5.e2e.cjs`
 - Giai đoạn 6: `packages/scorm/{src/{schema,manifest,build,node}.ts,assets/player.{js,css},schemas/*}`, `apps/desktop/src/pages/ScormPage.tsx`, `apps/desktop/src/components/BankBrowser.tsx`, `apps/powerpoint-addin/*`, `apps/server/src/routes/addin.ts`, `tests/e2e/{phase6-scorm,scorm-moodle,addin}.e2e.cjs`, `tests/e2e/moodle/*.php`
+- Giai đoạn 7: `apps/desktop/build-resources/icon.{ico,png}`, `apps/desktop/scripts/dist-win-linux.cjs`, `tests/packaging/{verify-win-installer.py,windows-install-smoke.ps1}`, `tests/load/live-load.mjs`, `apps/server/test/ratelimit.test.ts`, `docs/{SECURITY,LOAD_TEST}.md`, `CHANGELOG.md`
 - Giai đoạn 2: `packages/ai-engine/src/*`, `packages/database/migrations/002_ai.sql`, `apps/server/src/{services/ai-service,routes/ai,lib/secret-box,middleware/license}.ts`, `apps/desktop/electron/{doc-extract,content-store}.ts`, `apps/desktop/src/pages/{AiSettingsPage,LessonAiPage,QuestionBankPage}.tsx`, `apps/desktop/src/components/{MathText,LessonPlanView,QuestionView,QuestionEditor,SourceDocPicker}.tsx`, `tests/e2e/{ai.e2e.cjs,mock-ai-server.mjs}` (mock CHỈ dùng kiểm thử)
 
 ## Lỗi/hạn chế còn tồn tại
-1. Bộ cài NSIS/Portable chưa được tạo (xem trên).
-2. Chưa có biểu tượng ứng dụng riêng (`build-resources/icon.ico`).
+1. Bộ cài NSIS/Portable đã build và kiểm tra tĩnh nhưng **chưa cài thử trên Windows thật** và **chưa ký số** (SmartScreen sẽ cảnh báo).
+2. Biểu tượng hiện tại do nhóm phát triển tự vẽ; thay bằng biểu tượng chính thức bằng cách ghi đè `build-resources/icon.{ico,png}`.
 3. Trên Linux không có keyring: phải đăng nhập lại mỗi lần mở app (có thông báo + nút "Đăng nhập lại"). Windows dùng DPAPI nên không bị.
 4. Rate limit và sự kiện lớp học trực tiếp dùng bộ nhớ trong tiến trình — khi chạy nhiều instance server cần store/kênh dùng chung (Redis).
 5. Khóa ký trong repo (`apps/desktop/resources/license-public-keys.pem`) là khóa **phát triển**; môi trường sản xuất phải tự sinh khóa và build lại desktop.
@@ -229,7 +253,10 @@ pnpm test:e2e:addin                              # 8 bước task pane PowerPoin
 
 13. PowerPoint Add-in chưa thử trong PowerPoint thật; manifest chưa qua công cụ kiểm tra chính thức của Microsoft (xem Giai đoạn 6).
 
-## Việc tiếp theo (Giai đoạn 7 – Hoàn thiện)
-1. Bộ cài Windows NSIS + Portable (cần máy Windows hoặc Wine để build/ký), biểu tượng ứng dụng.
-2. Thử trên môi trường thật: PowerPoint (Windows/web) với add-in qua HTTPS, Word/PowerPoint mở tệp xuất, điện thoại học sinh qua Wi-Fi trường, tải 40+ học sinh.
-3. Rà soát bảo mật tổng thể, tối ưu hiệu năng, hoàn thiện tài liệu người dùng/triển khai, kiểm thử hồi quy toàn bộ.
+## Việc cần làm trên môi trường thật (không làm được trong môi trường phát triển)
+1. Đẩy repo lên GitHub, chạy job CI `windows-installer` (build gốc trên Windows + cài/gỡ thật) hoặc làm theo checklist thủ công trong `docs/WINDOWS_BUILD.md`.
+2. Mua/cấp chứng chỉ ký mã Authenticode, đặt `CSC_LINK`/`CSC_KEY_PASSWORD`.
+3. Nhập API key OpenAI/Gemini thật, chạy thử soạn giáo án/câu hỏi/ảnh → bài toán; cập nhật đơn giá token.
+4. Mở tệp Word/PowerPoint xuất ra trong Microsoft Office thật; sideload PowerPoint Add-in qua HTTPS trên PowerPoint Windows/web.
+5. Thử lớp học với điện thoại học sinh thật qua Wi-Fi trường; đo lại tải trên máy chủ sản xuất (`pnpm test:load -- --server https://…`).
+6. Sinh khóa bản quyền sản xuất, triển khai máy chủ HTTPS theo `docs/DEPLOYMENT.md` §13.

@@ -5,3 +5,6 @@ onlyBuiltDependencies:
   - electron
   - esbuild
   - argon2
+# Vá lỗ hổng ReDoS của semver trong chuỗi công cụ đóng gói (electron-builder), cùng major 7.x nên tương thích.
+overrides:
+  "semver@>=7.0.0 <7.8.6": "^7.8.6"
