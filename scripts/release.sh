@@ -76,8 +76,11 @@ cp README.md CHANGELOG.md PROJECT_STATUS.md "$OUT/docs/"
 cp docs/*.md "$OUT/docs/"
 DOCS=(README.md docs/USER_GUIDE.md docs/DEPLOYMENT.md docs/WINDOWS_BUILD.md docs/LICENSING.md docs/DATA_POLICY.md \
       docs/SECURITY.md docs/LOAD_TEST.md docs/ARCHITECTURE.md PROJECT_STATUS.md CHANGELOG.md)
+# Tiêu đề qua tệp YAML UTF-8: pandoc giải mã tham số dòng lệnh theo locale (locale C ⇒ hỏng tiếng Việt).
+META="$(mktemp --suffix=.yaml)"
+printf 'title: "EDU INTERACTIVE AI ULTIMATE %s — Tài liệu"\nlang: vi\n' "$VERSION" > "$META"
 pandoc "${DOCS[@]}" --standalone --toc --toc-depth=2 --shift-heading-level-by=0 \
-  --metadata title="EDU INTERACTIVE AI ULTIMATE $VERSION — Tài liệu" --metadata lang=vi \
+  --metadata-file "$META" \
   --css "data:text/css;base64,$(base64 -w0 scripts/release-docs.css)" \
   -o "$OUT/docs/EDU-Interactive-AI-Ultimate-$VERSION-TaiLieu.html"
 node scripts/html-to-pdf.cjs "$OUT/docs/EDU-Interactive-AI-Ultimate-$VERSION-TaiLieu.html" "$OUT/docs/EDU-Interactive-AI-Ultimate-$VERSION-TaiLieu.pdf"
