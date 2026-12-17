@@ -1,0 +1,19 @@
+/* Giao diện tài liệu phát hành: xanh đậm – trắng – vàng như ứng dụng */
+body { font-family: "Segoe UI", "Noto Sans", Arial, sans-serif; max-width: 960px; margin: 0 auto; padding: 32px 40px; color: #1f2937; line-height: 1.55; font-size: 14px; }
+h1, h2, h3 { color: #0b2a5b; line-height: 1.25; }
+h1 { border-bottom: 3px solid #d4a017; padding-bottom: 6px; margin-top: 2.2em; }
+h2 { border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; }
+header#title-block-header h1 { border: 0; font-size: 2em; text-align: center; margin-top: 0; }
+nav#TOC { background: #f5f7fb; border-left: 4px solid #0b2a5b; padding: 8px 20px; margin-bottom: 32px; }
+nav#TOC ul { padding-left: 18px; }
+table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 12.5px; }
+th, td { border: 1px solid #d1d5db; padding: 5px 8px; vertical-align: top; text-align: left; }
+th { background: #0b2a5b; color: #fff; }
+tr:nth-child(even) td { background: #f9fafb; }
+code { background: #f1f5f9; padding: 1px 4px; border-radius: 3px; font-size: 12px; }
+pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
+pre code { background: none; color: inherit; }
+blockquote { border-left: 4px solid #d4a017; margin: 12px 0; padding: 4px 14px; background: #fffbeb; }
+a { color: #1d4ed8; }
+img { max-width: 100%; }
+@media print { body { padding: 0; max-width: none; } h1 { page-break-before: always; } header#title-block-header + nav h1, nav#TOC { page-break-after: always; } pre, table { page-break-inside: avoid; } }

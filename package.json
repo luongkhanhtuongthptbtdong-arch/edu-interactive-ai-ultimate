@@ -27,7 +27,8 @@
     "test:e2e:phase6": "xvfb-run -a node tests/e2e/phase6-scorm.e2e.cjs",
     "test:e2e:addin": "node tests/e2e/addin.e2e.cjs",
     "test:load": "node tests/load/live-load.mjs",
-    "test:packaging:win": "python3 tests/packaging/verify-win-installer.py apps/desktop/release"
+    "test:packaging:win": "python3 tests/packaging/verify-win-installer.py apps/desktop/release",
+    "release": "bash scripts/release.sh"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
