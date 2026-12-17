@@ -40,8 +40,7 @@ node -e '
   const src = require("./apps/server/package.json");
   const deps = {};
   for (const name of Object.keys(src.dependencies).filter((n) => !n.startsWith("@edu/"))) {
-    const dir = fs.realpathSync(require.resolve(name, { paths: ["apps/server"] }).replace(/(node_modules\/(@[^/]+\/)?[^/]+)\/.*$/, "$1"));
-    deps[name] = JSON.parse(fs.readFileSync(dir + "/package.json", "utf8")).version;
+    deps[name] = JSON.parse(fs.readFileSync("apps/server/node_modules/" + name + "/package.json", "utf8")).version;
   }
   const pkg = { name: "edu-interactive-server", version: src.version, private: true, type: "module",
     engines: { node: ">=20.19" },
