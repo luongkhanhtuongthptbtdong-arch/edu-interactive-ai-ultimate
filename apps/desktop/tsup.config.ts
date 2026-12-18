@@ -1,4 +1,12 @@
 import { defineConfig } from 'tsup';
+import { validateServerUrl } from './electron/api-client';
+
+function defaultServerUrl(): string {
+  const raw = process.env.EDU_DEFAULT_SERVER_URL?.trim();
+  if (!raw) return '';
+  // Báo lỗi ngay khi build nếu địa chỉ sai (vd. http:// tới máy chủ Internet) thay vì phát hành bản không kết nối được.
+  return validateServerUrl(raw);
+}
 
 export default defineConfig([
   {
@@ -13,6 +21,8 @@ export default defineConfig([
     noExternal: [/^@edu\//, 'sql.js', 'tesseract.js', 'pptxgenjs'],
     clean: true,
     sourcemap: false,
+    // Địa chỉ máy chủ của trường gắn vào bản build (CI: biến EDU_DEFAULT_SERVER_URL). Phải là HTTPS nếu không phải mạng nội bộ.
+    env: { EDU_DEFAULT_SERVER_URL: defaultServerUrl() },
   },
   {
     // Worker OCR nằm cạnh lõi WASM (resources/ocr), ngoài asar để worker_threads nạp được.

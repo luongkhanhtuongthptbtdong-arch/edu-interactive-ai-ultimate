@@ -101,6 +101,19 @@ with open(os.path.join(res, "license-public-keys.pem"), encoding="utf8") as f:
     pem = f.read()
 check("PUBLIC KEY" in pem and "PRIVATE" not in pem, "khóa bản quyền nhúng là khóa CÔNG KHAI")
 
+# Bản phát hành cho trường: đối chiếu với khóa công khai / địa chỉ máy chủ mong đợi (CI đặt từ secret/biến của repo).
+norm = lambda t: "".join(t.split())
+expect_pem = os.environ.get("EXPECT_PUBLIC_KEYS_PEM", "").strip()
+if expect_pem:
+    check(norm(pem) == norm(expect_pem), "khóa công khai nhúng đúng bằng khóa của máy chủ sản xuất")
+expect_url = os.environ.get("EXPECT_SERVER_URL", "").strip().rstrip("/")
+with open(os.path.join(res, "app.asar"), "rb") as f:
+    asar = f.read()
+if expect_url:
+    check(f'"{expect_url}"'.encode() in asar, f"địa chỉ máy chủ mặc định gắn sẵn = {expect_url}")
+else:
+    check(b'EDU_SERVER_URL || "" ||' in asar, "không gắn địa chỉ máy chủ (mặc định http://localhost:8787)")
+
 bad = []
 for dp, _, fs in os.walk(app_dir):
     for name in fs:

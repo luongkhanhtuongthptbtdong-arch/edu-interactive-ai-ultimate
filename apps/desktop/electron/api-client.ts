@@ -9,7 +9,11 @@ export interface ApiResult<T = unknown> {
   error?: { code: string; message: string; details?: unknown };
 }
 
-export const DEFAULT_SERVER_URL = process.env.EDU_SERVER_URL ?? 'http://localhost:8787';
+/**
+ * Máy chủ mặc định: EDU_SERVER_URL lúc chạy (kiểm thử) > EDU_DEFAULT_SERVER_URL gắn lúc build (bản phát hành cho trường,
+ * tsup thay bằng chuỗi cố định) > máy cục bộ. Giáo viên vẫn đổi được trong màn hình đăng nhập.
+ */
+export const DEFAULT_SERVER_URL = process.env.EDU_SERVER_URL || process.env.EDU_DEFAULT_SERVER_URL || 'http://localhost:8787';
 
 /** Chỉ cho phép HTTP với máy cục bộ/mạng LAN; còn lại bắt buộc HTTPS. */
 export function validateServerUrl(raw: string): string {

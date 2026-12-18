@@ -1,0 +1,59 @@
+name: Deploy test
+
+# Chạy deploy/install-ubuntu.sh trên máy Ubuntu sạch (có systemd), giống một VPS mới,
+# rồi kiểm tra HTTPS qua Caddy, đăng nhập, trang học sinh, add-in và lớp học trực tiếp qua WebSocket.
+on:
+  push:
+    paths: ["deploy/**", ".github/workflows/deploy-test.yml", "apps/server/**", "packages/**", "pnpm-lock.yaml"]
+  workflow_dispatch:
+
+jobs:
+  ubuntu-vps:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    env:
+      ADMIN_EMAIL: owner@ci.test
+      ADMIN_PASSWORD: CiOwnerPass2026
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cài máy chủ bằng script (lần đầu)
+        run: sudo DOMAIN=localhost ADMIN_EMAIL=$ADMIN_EMAIL ADMIN_PASSWORD=$ADMIN_PASSWORD EDU_SOURCE_DIR=$GITHUB_WORKSPACE bash deploy/install-ubuntu.sh
+      - name: Chạy lại (không được sinh lại khóa/mật khẩu)
+        run: |
+          before=$(sudo sha256sum /etc/edu-interactive/license-signing-private.pem /etc/edu-interactive/server.env)
+          sudo EDU_SOURCE_DIR=$GITHUB_WORKSPACE bash deploy/install-ubuntu.sh
+          after=$(sudo sha256sum /etc/edu-interactive/license-signing-private.pem /etc/edu-interactive/server.env)
+          test "$before" = "$after"
+          sudo EDU_SOURCE_DIR=$GITHUB_WORKSPACE bash deploy/install-ubuntu.sh update
+      - name: Kiểm tra dịch vụ, quyền tệp, sao lưu
+        run: |
+          systemctl is-active edu-server caddy postgresql
+          systemctl is-enabled edu-server caddy
+          test "$(sudo stat -c '%a %U:%G' /etc/edu-interactive/license-signing-private.pem)" = "640 root:edu"
+          test "$(sudo stat -c '%a %U:%G' /etc/edu-interactive/server.env)" = "640 root:edu"
+          ! sudo -u nobody cat /etc/edu-interactive/server.env 2>/dev/null
+          sudo /etc/cron.daily/edu-interactive-backup
+          sudo ls -l /var/backups/edu-interactive
+          sudo test -s /var/backups/edu-interactive/db-$(date +%Y%m%d).dump
+      - name: HTTPS qua Caddy + API
+        run: |
+          sudo cp /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt /tmp/caddy-root.crt && sudo chmod 644 /tmp/caddy-root.crt
+          C="curl -fsS --cacert /tmp/caddy-root.crt"
+          $C https://localhost/api/health
+          $C -o /dev/null -w "join %{http_code}\n" https://localhost/join/
+          $C https://localhost/addin/manifest.xml | grep -q "https://localhost/addin/"
+          $C -D - -o /dev/null https://localhost/api/health | grep -i "strict-transport-security"
+          tok=$($C -H 'content-type: application/json' -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}" https://localhost/api/auth/login | jq -r .accessToken)
+          test -n "$tok" && test "$tok" != null
+          # Máy chủ chỉ nghe 127.0.0.1: không truy cập trực tiếp từ ngoài được.
+          sudo ss -ltnp | grep ':8787 ' | grep -q '127.0.0.1:8787'
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Lớp học 40 học sinh qua HTTPS/WSS (Caddy)
+        run: NODE_EXTRA_CA_CERTS=/tmp/caddy-root.crt E2E_ADMIN_EMAIL=$ADMIN_EMAIL E2E_ADMIN_PASSWORD=$ADMIN_PASSWORD node tests/load/live-load.mjs --server https://localhost --students 40 --questions 4
+      - name: Nhật ký khi lỗi
+        if: failure()
+        run: sudo journalctl -u edu-server -u caddy -n 100 --no-pager

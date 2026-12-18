@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # Đẩy thẻ v* (vd. v0.1.0) ⇒ tạo GitHub Release kèm bộ cài (chỉ khi đã cấu hình khóa + địa chỉ máy chủ sản xuất).
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -41,6 +43,8 @@ jobs:
     runs-on: windows-latest
     env:
       LICENSE_PUBLIC_KEYS_PEM: ${{ secrets.LICENSE_PUBLIC_KEYS_PEM }}
+      # Địa chỉ máy chủ của trường gắn sẵn vào bộ cài (Settings → Secrets and variables → Actions → Variables).
+      EDU_DEFAULT_SERVER_URL: ${{ vars.EDU_SERVER_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -58,12 +62,54 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install pefile
       - run: python tests/packaging/verify-win-installer.py apps/desktop/release
-        env: { PYTHONUTF8: "1" }
+        env:
+          PYTHONUTF8: "1"
+          EXPECT_PUBLIC_KEYS_PEM: ${{ secrets.LICENSE_PUBLIC_KEYS_PEM }}
+          EXPECT_SERVER_URL: ${{ vars.EDU_SERVER_URL }}
       # Cài đặt / chạy / gỡ cài đặt thật trên Windows
       - run: pwsh -File tests/packaging/windows-install-smoke.ps1 -Release apps/desktop/release
+      - name: Ghi chú loại bộ cài
+        shell: bash
+        run: |
+          if [ -n "$LICENSE_PUBLIC_KEYS_PEM" ] && [ -n "$EDU_DEFAULT_SERVER_URL" ]; then
+            echo "### Bộ cài SẢN XUẤT: máy chủ $EDU_DEFAULT_SERVER_URL, khóa công khai từ secret LICENSE_PUBLIC_KEYS_PEM" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Bộ cài THỬ NGHIỆM: khóa phát triển + máy chủ localhost — chưa dùng được với máy chủ thật. Xem docs/VPS_SETUP.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installers
           path: |
             apps/desktop/release/*.exe
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows-installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Chỉ phát hành bộ cài sản xuất
+        env:
+          PEM: ${{ secrets.LICENSE_PUBLIC_KEYS_PEM }}
+          URL: ${{ vars.EDU_SERVER_URL }}
+        run: |
+          if [ -z "$PEM" ] || [ -z "$URL" ]; then
+            echo "::error::Chưa đặt secret LICENSE_PUBLIC_KEYS_PEM và biến EDU_SERVER_URL — không phát hành bộ cài thử nghiệm."; exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with: { name: windows-installers, path: installers }
+      - name: Tạo GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ vars.EDU_SERVER_URL }}
+        run: |
+          cd installers && sha256sum *.exe > SHA256SUMS.txt
+          printf 'Bộ cài Windows 10/11 x64 cho máy chủ %s.\n\n- **Setup**: cài vào máy (khuyên dùng).\n- **Portable**: chạy không cần cài.\n\nBộ cài chưa ký số: nếu Windows cảnh báo, chọn "More info" → "Run anyway".\n' "$URL" > notes.md
+          # Release tạo bằng giao diện GitHub (Releases → Draft a new release) đã tồn tại ⇒ chỉ đính kèm tệp.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber *.exe SHA256SUMS.txt
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "EDU INTERACTIVE AI ULTIMATE $GITHUB_REF_NAME" --notes-file notes.md *.exe SHA256SUMS.txt
+          fi

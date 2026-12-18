@@ -1,5 +1,7 @@
 # Triển khai máy chủ
 
+> **Cách nhanh nhất:** chạy `deploy/install-ubuntu.sh` trên VPS Ubuntu, xem [VPS_SETUP.md](VPS_SETUP.md). Script tự làm các bước 1–6 dưới đây. Tài liệu này mô tả chi tiết từng bước để tự cài hoặc tùy biến.
+
 ## 1. Chuẩn bị
 - Linux (Ubuntu 22.04/24.04 khuyến nghị), Node.js 22, pnpm 10, PostgreSQL 14+.
 - Tên miền và chứng chỉ TLS (Caddy tự cấp Let's Encrypt, hoặc nginx + certbot).
