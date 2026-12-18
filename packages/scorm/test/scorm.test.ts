@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -66,7 +66,8 @@ function validate(dir: string, version: '1.2' | '2004') {
       ? [
           ['http://www.imsproject.org/xsd/imscp_rootv1p1p2', 'imscp_rootv1p1p2.xsd'],
           ['http://www.adlnet.org/xsd/adlcp_rootv1p2', 'adlcp_rootv1p2.xsd'],
-          ['http://www.imsglobal.org/xsd/imsmd_rootv1p2p1', 'imsmd_rootv1p2p1.xsd'],
+          // Không nhập imsmd_rootv1p2p1.xsd: lược đồ IMS MD 1.2.1 chính thức có mô hình nội dung không tất định,
+          // libxml2 ≥ 2.12 từ chối biên dịch. Manifest chỉ khai báo namespace imsmd, không có phần tử imsmd nào.
         ]
       : [
           ['http://www.imsglobal.org/xsd/imscp_v1p1', 'imscp_v1p1.xsd'],
@@ -75,6 +76,13 @@ function validate(dir: string, version: '1.2' | '2004') {
           ['http://www.adlnet.org/xsd/adlnav_v1p3', 'adlnav_v1p3.xsd'],
           ['http://www.imsglobal.org/xsd/imsss', 'imsss_v1p0.xsd'],
         ];
+  if (version === '1.2') {
+    // ims_xml.xsd chính thức (IMS) khai báo xmlns mặc định = namespace "xml" — Namespaces in XML cấm điều này và
+    // libxml2 ≥ 2.12 báo lỗi. Chỉ sửa bản sao tạm để kiểm thử (bỏ khai báo thừa, targetNamespace giữ nguyên);
+    // tệp trong gói SCORM vẫn là bản gốc của IMS/ADL.
+    const xmlXsd = join(dir, 'ims_xml.xsd');
+    writeFileSync(xmlXsd, readFileSync(xmlXsd, 'utf8').replace('<xsd:schema xmlns="http://www.w3.org/XML/1998/namespace"', '<xsd:schema'));
+  }
   writeFileSync(
     join(dir, '_all.xsd'),
     `<?xml version="1.0"?><xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema">${imports.map(([ns, f]) => `<xsd:import namespace="${ns}" schemaLocation="${f}"/>`).join('')}</xsd:schema>`,
