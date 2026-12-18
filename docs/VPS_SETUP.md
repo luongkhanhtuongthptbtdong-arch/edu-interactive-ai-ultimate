@@ -9,6 +9,8 @@ Sau khi làm xong, giáo viên chỉ cần tải bộ cài, cài đặt, tạo t
 ```
 
 ## Bước 1. Thuê VPS và tên miền
+> Không muốn trả phí? Xem [FREE_SETUP.md](FREE_SETUP.md): máy chủ Oracle Cloud miễn phí + tên miền DuckDNS miễn phí.
+
 - **VPS**: Ubuntu **24.04** (hoặc 22.04), tối thiểu 2 vCPU, 2 GB RAM, 20 GB SSD. Nhà cung cấp nào cũng được, trong nước hay quốc tế. Theo [kiểm thử tải](LOAD_TEST.md), cấu hình này dư cho vài lớp học trực tiếp cùng lúc.
 - **Tên miền**: mua tên miền, hoặc dùng tên miền phụ của trường, ví dụ `edu.truong.vn`.
   Trong trang quản lý DNS, tạo **bản ghi A**: tên `edu`, giá trị là **địa chỉ IP của VPS**. Đợi vài phút đến vài giờ để bản ghi có hiệu lực.

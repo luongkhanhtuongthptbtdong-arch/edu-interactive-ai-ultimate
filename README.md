@@ -67,7 +67,7 @@ pnpm test:packaging:win           # kiểm tra bộ cài trong apps/desktop/rele
 
 - [Kiến trúc](docs/ARCHITECTURE.md)
 - [Mô hình bản quyền & bảo mật](docs/LICENSING.md)
-- **[Đưa vào sử dụng thật: VPS một lệnh + bộ cài Windows riêng](docs/VPS_SETUP.md)**
+- **[Đưa vào sử dụng thật: VPS một lệnh + bộ cài Windows riêng](docs/VPS_SETUP.md)** · **[Phương án miễn phí 0 đồng (Oracle Cloud + DuckDNS)](docs/FREE_SETUP.md)**
 - [Triển khai máy chủ (chi tiết)](docs/DEPLOYMENT.md)
 - [Build Windows (NSIS + Portable)](docs/WINDOWS_BUILD.md)
 - [Hướng dẫn sử dụng](docs/USER_GUIDE.md)
