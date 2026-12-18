@@ -27,6 +27,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      # Test SCORM kiểm manifest bằng xmllint (XSD chính thức) và chạy trình phát SCO trong Chromium (Playwright).
+      - run: sudo apt-get update && sudo apt-get install -y libxml2-utils
+      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm typecheck
       - run: pnpm lint
       # build trước test: test OCR dùng worker + lõi WASM trong apps/desktop/ocr-dist
