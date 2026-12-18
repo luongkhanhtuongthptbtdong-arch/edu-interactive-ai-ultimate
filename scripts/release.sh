@@ -89,7 +89,7 @@ echo "== 6. README + SHA256SUMS"
 cat > "$OUT/README.txt" <<EOF
 EDU INTERACTIVE AI ULTIMATE $VERSION — bản xuất ngày $(date +%d/%m/%Y), commit $COMMIT
 
-windows/  Bộ cài Windows 10/11 x64 (NSIS) và bản Portable — CHƯA KÝ SỐ, chưa cài thử trên Windows thật
+windows/  Bộ cài Windows 10/11 x64 (NSIS) và bản Portable — CHƯA KÝ SỐ; cài/gỡ đã kiểm thử tự động trên Windows (CI), chưa thử tay trên Windows 10/11
 server/   Gói triển khai máy chủ (API + trang học sinh + PowerPoint Add-in) — xem README.txt bên trong
 source/   Toàn bộ mã nguồn (không gồm khóa bí mật)
 docs/     Tài liệu (HTML/PDF gộp + từng tệp Markdown)

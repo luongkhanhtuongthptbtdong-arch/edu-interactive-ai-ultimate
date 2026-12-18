@@ -7,13 +7,13 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 ## Tổng quan giai đoạn
 | Giai đoạn | Trạng thái |
 |---|---|
-| 1 – Nền tảng | **Hoàn thành**. Bộ cài NSIS + Portable đã build và kiểm tra tĩnh ở Giai đoạn 7; **chưa cài thử trên Windows thật** |
+| 1 – Nền tảng | **Hoàn thành**. Bộ cài NSIS + Portable đã build và kiểm tra tĩnh ở Giai đoạn 7; đã cài/chạy/gỡ cài đặt tự động trên Windows Server 2025 (CI); **chưa thử tay trên Windows 10/11** |
 | 2 – AI | **Phần lõi hoàn thành** — đã kiểm thử với máy chủ AI giả lập; **chưa kiểm thử với OpenAI/Gemini thật** (không có API key). Tạo đề theo ma trận/trộn đề: làm ở Giai đoạn 4; chấm điểm tự động: làm ở Giai đoạn 5. |
 | 3 – Học liệu | **Hoàn thành phần lõi** — thư viện học liệu, OCR ngoại tuyến, ảnh → bài toán (AI, kiểm thử với giả lập), công cụ Toán. Chưa có: OCR PDF scan, nhận dạng chữ viết tay/công thức ngoại tuyến. |
 | 4 – Tài liệu | **Hoàn thành phần lõi** — Word (công thức OMML sửa được), PDF, HTML5, tạo đề theo ma trận nhiều mã đề + đáp án, thiết kế & trình chiếu slide, xuất PowerPoint. **Chưa mở thử trong Microsoft Word/PowerPoint** (chỉ kiểm bằng LibreOffice + Chromium). |
 | 5 – Lớp học tương tác | **Hoàn thành phần lõi** — trang web học sinh (QR/mã 6 số, không cài đặt), WebSocket thời gian thực, chấm tự động + chấm tay tự luận, quản lý lớp/học sinh, thống kê, chính sách lưu trữ/xóa dữ liệu. Đã kiểm thử E2E với Chromium giả lập điện thoại; **chưa thử trên điện thoại thật qua Wi-Fi trường**. Kiểm thử tải 60–180 học sinh đồng thời: đạt (Giai đoạn 7). |
 | 6 – PowerPoint & SCORM | **Hoàn thành phần lõi** — gói SCORM 1.2 / 2004 3rd Edition (manifest hợp lệ theo XSD chính thức, **đã kiểm thử trên Moodle 4.5 thật**: điểm vào sổ điểm); PowerPoint Add-in Office.js (manifest XML + task pane riêng do máy chủ phục vụ). **Add-in chưa được thử trong Microsoft PowerPoint thật** (môi trường không có PowerPoint; kiểm thử dùng Office.js giả lập). |
-| 7 – Hoàn thiện | **Hoàn thành** — bộ cài Windows (build + kiểm tra tĩnh; cài/gỡ thật nằm trong CI nhưng chưa chạy), biểu tượng, kiểm thử tải (sửa lỗi giới hạn tốc độ), rà soát bảo mật, tài liệu phát hành, hồi quy toàn bộ |
+| 7 – Hoàn thiện | **Hoàn thành** — bộ cài Windows (build + kiểm tra tĩnh + cài/chạy/gỡ tự động trên Windows trong CI), biểu tượng, kiểm thử tải (sửa lỗi giới hạn tốc độ), rà soát bảo mật, tài liệu phát hành, hồi quy toàn bộ |
 
 ## Giai đoạn 1 — chi tiết
 | Chức năng | Trạng thái | Bằng chứng |
@@ -40,8 +40,8 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 | Build server (tsup) + desktop (Vite + tsup) | ✅ | `pnpm build` |
 | Gói Windows `win-unpacked` + zip (electron-builder) | 🟢 | Đã build trên Linux; nội dung gói đã kiểm tra (không có khóa riêng) |
 | Gói Linux `dir` chạy được | ✅ | Smoke test Playwright trên bản đóng gói |
-| **Bộ cài NSIS + Portable** | ✅ build + kiểm tra tĩnh · ⛔ chưa cài trên Windows | Giai đoạn 7: build từ Linux (`dist:win-from-linux`); `verify-win-installer.py` đạt 23/23 |
-| Kiểm tra cài đặt/gỡ cài đặt Windows | ⛔ | Đã viết `tests/packaging/windows-install-smoke.ps1` và gắn vào CI `windows-installer`, nhưng **chưa chạy** (không có máy Windows; repo chưa đẩy lên GitHub) |
+| **Bộ cài NSIS + Portable** | ✅ build (Linux và Windows) + kiểm tra tĩnh + cài/gỡ trên Windows (CI) | Giai đoạn 7: build từ Linux (`dist:win-from-linux`); `verify-win-installer.py` đạt 23/23 |
+| Kiểm tra cài đặt/gỡ cài đặt Windows | ✅ tự động · 🟡 chưa thử tay | `tests/packaging/windows-install-smoke.ps1` trên CI GitHub Actions (run 50246264070, Windows Server 2025): 19/19 bước (cài im lặng, shortcut, Apps & features, app chạy 15 giây không crash, gỡ sạch, Portable). Chưa thao tác giao diện trên Windows 10/11 desktop |
 
 ## Giai đoạn 2 — chi tiết
 | Chức năng | Trạng thái | Bằng chứng |
@@ -186,16 +186,17 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 | Biểu tượng ứng dụng (`build-resources/icon.ico` 16–256 px, `icon.png` 512 px) cho EXE, bộ cài, trình gỡ, Linux | ✅ | `verify-win-installer.py` đọc nhóm biểu tượng trong EXE: có 16/32/48/256 |
 | Build NSIS Setup x64 + Portable **từ Linux** không cần Wine (`apps/desktop/scripts/dist-win-linux.cjs`: trích trình gỡ bằng `UninstallerReader` JS của electron-builder) | ✅ | `apps/desktop/release/…-Setup-x64.exe` (≈129 MB), `…-portable.exe` (≈118 MB) |
 | Kiểm tra tĩnh bộ cài: NSIS-3 Unicode, trình gỡ hợp lệ, gói x64, PE x64, thông tin phiên bản, biểu tượng, đủ tài nguyên, chỉ có khóa **công khai**, không có khóa riêng/.env/TS/source map | ✅ | `pnpm test:packaging:win`: **23/23 PASS** |
-| Cài/chạy/gỡ cài đặt im lặng + Portable trên Windows | ⛔ | Script `windows-install-smoke.ps1` + bước CI đã viết, **chưa chạy** (không có Windows) |
+| Cài/chạy/gỡ cài đặt im lặng + Portable trên Windows | ✅ | CI GitHub Actions (run 50246264070, Windows Server 2025): 19/19 bước đạt |
 | Bản đóng gói (`linux-unpacked`, cùng cách tìm tài nguyên qua `process.resourcesPath` như bản Windows) chạy E2E SCORM + Moodle thật | ✅ | `EDU_E2E_PACKAGED=…/edu-interactive pnpm test:e2e:phase6`: 9/9 bước |
 | **Kiểm thử tải** lớp học trực tiếp trên máy chủ thật (REST + WebSocket): 60 HS × 8 câu; 120 HS × 6 câu; 4 lớp × 45 HS song song | ✅ | `tests/load/live-load.mjs`: 0 lỗi, số bài/số đúng khớp tuyệt đối, nộp bài p95 8–20 ms, thông báo WS p95 57–112 ms, RSS ≤ 161 MB — [docs/LOAD_TEST.md](docs/LOAD_TEST.md) |
 | **Sửa lỗi** giới hạn tốc độ (phát hiện nhờ kiểm thử tải): 120 HS chung IP ⇒ 60 em bị 429; giới hạn chung theo IP tính cả giáo viên đã đăng nhập. Nay: theo tài khoản khi JWT hợp lệ, theo IP khi chưa/giả mạo; `/api/play/*` có giới hạn riêng; cấu hình `RATE_LIMIT_PER_MIN`, `LIVE_JOIN_LIMIT_PER_IP` | ✅ | `apps/server/test/ratelimit.test.ts` (3 test: tách theo tài khoản, token giả không lách được, học sinh không bị giới hạn chung) + chạy lại tải 120 HS: 0 lỗi |
 | Rà soát bảo mật: `pnpm audit --prod` 0 lỗ hổng; vá `semver` (override); SQL tham số hóa; RBAC; header; Electron; log + `pg_dump` không chứa API key/mật khẩu | ✅ | [docs/SECURITY.md](docs/SECURITY.md) |
-| CI: job Windows chạy thêm kiểm tra tĩnh + cài/gỡ thật | 🟡 | YAML hợp lệ; **chưa chạy trên GitHub Actions** |
+| CI: job `test` (Ubuntu) + `windows-installer` (build gốc Windows, 23 kiểm tra tĩnh, cài/gỡ thật) | ✅ | Đều đạt trên GitHub Actions sau khi sửa 3 lỗi chỉ lộ ra trên CI (xem dưới) |
 | Tài liệu phát hành: CHANGELOG, SECURITY, LOAD_TEST, WINDOWS_BUILD, DEPLOYMENT §13 (danh sách kiểm tra phát hành), USER_GUIDE (cài đặt, câu hỏi thường gặp), README | ✅ | — |
 | Hồi quy toàn bộ | ✅ | build/typecheck/lint sạch; **169/169** test (22 tệp); E2E desktop 12, ai 7, phase3 11, phase4 9, phase5 9, phase6 13 (4 Desktop + 9 Moodle), addin 8: tất cả đạt |
 
 **Lỗi phát hiện và đã sửa trong Giai đoạn 7:**
+- Chỉ lộ ra trên CI GitHub Actions: (1) test SCORM dùng `playwright` vốn chỉ cài sẵn toàn máy trong môi trường phát triển ⇒ khai báo devDependency + CI cài Chromium/xmllint; (2) libxml2 mới (Ubuntu 24.04) từ chối hai lỗi trong lược đồ IMS SCORM 1.2 chính thức ⇒ test sửa bản sao tạm `ims_xml.xsd`, không nhập `imsmd` (gói vẫn chứa lược đồ gốc); (3) 7-Zip trên Windows liệt kê đường dẫn bằng `\\` ⇒ chuẩn hóa trong `verify-win-installer.py`.
 - Giới hạn tốc độ quá chặt với trường dùng chung IP NAT (xem bảng).
 - electron-builder dừng sau khi tạo bộ cài vì cấu hình publish (`Cannot read properties of null (reading 'channel')`) ⇒ đặt `publish: null`, vì ứng dụng kiểm tra cập nhật qua API máy chủ, không dùng electron-updater.
 - `verify-win-installer.py` chỉ tìm `7z` trong PATH và đọc đầu ra theo bảng mã hệ thống ⇒ thêm đường dẫn 7-Zip mặc định của Windows và đọc UTF-8 (để chạy được trên CI Windows).
@@ -236,7 +237,7 @@ pnpm --filter @edu/desktop dist:win-from-linux && pnpm test:packaging:win   # b�
 - Giai đoạn 2: `packages/ai-engine/src/*`, `packages/database/migrations/002_ai.sql`, `apps/server/src/{services/ai-service,routes/ai,lib/secret-box,middleware/license}.ts`, `apps/desktop/electron/{doc-extract,content-store}.ts`, `apps/desktop/src/pages/{AiSettingsPage,LessonAiPage,QuestionBankPage}.tsx`, `apps/desktop/src/components/{MathText,LessonPlanView,QuestionView,QuestionEditor,SourceDocPicker}.tsx`, `tests/e2e/{ai.e2e.cjs,mock-ai-server.mjs}` (mock CHỈ dùng kiểm thử)
 
 ## Lỗi/hạn chế còn tồn tại
-1. Bộ cài NSIS/Portable đã build và kiểm tra tĩnh nhưng **chưa cài thử trên Windows thật** và **chưa ký số** (SmartScreen sẽ cảnh báo).
+1. Bộ cài NSIS/Portable đã cài/gỡ tự động trên Windows Server 2025 (CI) nhưng **chưa thử tay trên Windows 10/11** và **chưa ký số** (SmartScreen sẽ cảnh báo).
 2. Biểu tượng hiện tại do nhóm phát triển tự vẽ; thay bằng biểu tượng chính thức bằng cách ghi đè `build-resources/icon.{ico,png}`.
 3. Trên Linux không có keyring: phải đăng nhập lại mỗi lần mở app (có thông báo + nút "Đăng nhập lại"). Windows dùng DPAPI nên không bị.
 4. Rate limit và sự kiện lớp học trực tiếp dùng bộ nhớ trong tiến trình — khi chạy nhiều instance server cần store/kênh dùng chung (Redis).

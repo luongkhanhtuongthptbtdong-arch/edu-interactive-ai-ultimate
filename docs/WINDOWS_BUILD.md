@@ -39,7 +39,7 @@ Bản đóng gói (cùng mã và cách tìm tài nguyên qua `process.resourcesP
 4. Tải lên artifact `windows-installers`.
 
 Đặt secret `LICENSE_PUBLIC_KEYS_PEM` (nội dung khóa CÔNG KHAI) để nhúng khóa sản xuất.
-> Job này **chưa được chạy** trong quá trình phát triển (repo chưa đẩy lên GitHub), nên chưa có kết quả cài đặt trên Windows thật.
+> Kết quả: đạt trên CI GitHub Actions (run 50246264070, Windows Server 2025) — build gốc, 23/23 kiểm tra tĩnh, 19/19 bước cài/chạy/gỡ/Portable. Chưa thử tay trên Windows 10/11 desktop (giao diện, DPAPI, SmartScreen).
 
 ## Ký số (khuyến nghị cho phát hành)
 Đặt `CSC_LINK` (tệp .pfx) và `CSC_KEY_PASSWORD` khi build để ký Authenticode. Việc ký giúp giảm cảnh báo SmartScreen và phát hiện được EXE bị sửa. Bộ cài hiện **chưa ký**.

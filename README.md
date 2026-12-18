@@ -4,7 +4,7 @@ Nền tảng AI tương tác dành cho giáo viên phổ thông — ứng dụng
 
 > **Trạng thái: đủ 7 giai đoạn đã lập trình và kiểm thử tự động** (169 unit/integration test + 7 bộ E2E, 69 bước).
 > Đã kiểm thử tải 60–180 học sinh đồng thời và rà soát bảo mật. Bộ cài Windows NSIS + Portable đã build và kiểm tra tĩnh.
-> **Chưa thử trên môi trường thật**: cài đặt trên Windows thật, Microsoft Word/PowerPoint thật (add-in mới kiểm thử với Office.js giả lập), OpenAI/Gemini thật (chưa có API key), điện thoại học sinh qua Wi-Fi trường.
+> **Chưa thử trên môi trường thật**: dùng thử bằng tay trên Windows 10/11 (cài/gỡ đã kiểm thử tự động trên Windows Server trong CI), Microsoft Word/PowerPoint thật (add-in mới kiểm thử với Office.js giả lập), OpenAI/Gemini thật (chưa có API key), điện thoại học sinh qua Wi-Fi trường.
 > Chi tiết và bằng chứng: [PROJECT_STATUS.md](PROJECT_STATUS.md). Ứng dụng hiển thị trung thực trạng thái, không có nút giả.
 
 ## Cấu trúc

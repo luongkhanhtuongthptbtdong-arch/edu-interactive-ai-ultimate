@@ -2,6 +2,10 @@
 
 ## 0.1.0 — 17/12/2026 (bản phát hành đầu tiên, chưa thử trên môi trường thật)
 
+### Sau phát hành — CI trên GitHub
+- Repo đưa lên GitHub; CI chạy lần đầu. Sửa: khai báo `playwright` + cài Chromium/xmllint; test SCORM 1.2 tương thích libxml2 mới; `verify-win-installer.py` chuẩn hóa đường dẫn 7-Zip trên Windows.
+- **Bộ cài đã cài/chạy/gỡ tự động trên Windows Server 2025** (19/19 bước), build gốc trên Windows đạt 23/23 kiểm tra tĩnh.
+
 ### Giai đoạn 7 — Hoàn thiện
 - **Bộ cài Windows**:
   - Build được NSIS Setup x64 và Portable, kể cả từ Linux (`dist:win-from-linux`, không cần Wine).
