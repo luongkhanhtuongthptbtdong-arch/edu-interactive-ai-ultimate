@@ -215,6 +215,16 @@ EOF
   systemctl enable caddy >/dev/null
   systemctl reload-or-restart caddy
   if command -v ufw >/dev/null && grep -q "Status: active" <<<"$(ufw status)"; then ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; fi
+  # Ảnh Ubuntu của Oracle Cloud có sẵn luật iptables REJECT chặn mọi cổng trừ 22 (lưu bằng netfilter-persistent):
+  # mở 80/443 phía trên luật REJECT và lưu lại. Vẫn phải mở 80/443 trong Security List của Oracle (xem docs/FREE_SETUP.md).
+  if command -v iptables >/dev/null && grep -q "REJECT" <<<"$(iptables -S INPUT 2>/dev/null)"; then
+    for port in 80 443; do
+      iptables -C INPUT -p tcp --dport "$port" -m state --state NEW -j ACCEPT 2>/dev/null ||
+        iptables -I INPUT 1 -p tcp --dport "$port" -m state --state NEW -j ACCEPT
+    done
+    command -v netfilter-persistent >/dev/null && netfilter-persistent save >/dev/null 2>&1 || true
+    echo "Đã mở cổng 80/443 trong iptables của máy."
+  fi
 }
 
 install_backup() {
