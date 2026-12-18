@@ -32,7 +32,9 @@ SEVEN_ZIP = shutil.which("7z") or next((p for p in (r"C:\Program Files\7-Zip\7z.
 
 
 def sevenzip(*args):
-    return subprocess.run([SEVEN_ZIP, *args], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    out = subprocess.run([SEVEN_ZIP, *args], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    # 7-Zip trên Windows liệt kê đường dẫn bằng "\\", trên Linux bằng "/": chuẩn hóa để so khớp giống nhau.
+    return out.replace("\\", "/") if args and args[0] == "l" else out
 
 
 def find(pattern):
