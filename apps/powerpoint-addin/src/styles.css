@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy-950: #061428;
+  --color-navy-900: #0b1f3a;
+  --color-navy-800: #12305a;
+  --color-navy-700: #1a4178;
+  --color-navy-600: #245397;
+  --color-navy-100: #dfe8f5;
+  --color-navy-50: #f1f5fb;
+  --color-gold-500: #f2b705;
+  --color-gold-400: #f7c831;
+  --color-gold-100: #fdf3d0;
+  --font-sans: "Segoe UI", "Inter", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html, body, #root { min-height: 100%; }
+body { @apply bg-navy-50 text-slate-800 antialiased; -webkit-tap-highlight-color: transparent; }
+
+@utility card { @apply rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6; }
+@utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-base font-semibold transition disabled:cursor-not-allowed disabled:opacity-50; }
+@utility btn-primary { @apply btn bg-navy-800 text-white hover:bg-navy-700; }
+@utility btn-accent { @apply btn bg-gold-500 text-navy-950 hover:bg-gold-400; }
+@utility btn-ghost { @apply btn border border-slate-300 bg-white hover:bg-slate-100; }
+@utility input { @apply w-full min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-navy-600 focus:ring-2 focus:ring-navy-600/20; }
+@utility label { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500; }

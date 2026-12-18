@@ -1,0 +1,54 @@
+/* EDU INTERACTIVE — giao diện trình phát SCO (navy / trắng / vàng). */
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#F1F5F9;color:#1E293B;font-family:Arial,"Liberation Sans",Helvetica,sans-serif;font-size:16px}
+#app{min-height:100vh}
+.hd{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#0B1F3A;color:#fff;position:sticky;top:0;z-index:5}
+.hd .brand{background:#D4A017;color:#0B1F3A;font-weight:bold;border-radius:6px;padding:4px 8px;font-size:13px}
+.hd .ttl{flex:1;min-width:0}
+.hd .t{font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd .st{font-size:12px;color:#A8B6CC}
+.hd .st.warn{color:#FCD34D}
+.tabs{display:flex;gap:6px}
+.tabs button{background:transparent;border:1px solid #42587A;color:#E2E8F0;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;font-size:14px}
+.tabs button.on{background:#D4A017;border-color:#D4A017;color:#0B1F3A;font-weight:bold}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.stage{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:#fff;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.stage>.edu-slide{position:absolute;left:0;top:0;transform-origin:0 0}
+.nav{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+.cnt{min-width:70px;text-align:center;font-weight:bold}
+.done{color:#15803D;font-weight:bold}
+.btn{border:1px solid #CBD5E1;background:#fff;color:#0B1F3A;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.primary{background:#0B1F3A;border-color:#0B1F3A;color:#fff}
+.btn.accent{background:#D4A017;border-color:#D4A017;color:#0B1F3A;font-weight:bold}
+.btn.big{display:block;margin:16px auto;padding:12px 28px;font-size:18px}
+.quiz h2{color:#0B1F3A;margin:4px 0}
+.muted{color:#64748B}
+.q{background:#fff;border-radius:8px;padding:14px 16px;margin:12px 0;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.qh{display:flex;justify-content:space-between;color:#0B1F3A;margin-bottom:6px}
+.pts{color:#64748B;font-size:14px}
+.stem{margin-bottom:10px;line-height:1.5}
+.opts{display:grid;gap:6px}
+.opt{display:flex;gap:8px;align-items:baseline;padding:8px;border:1px solid #E2E8F0;border-radius:6px;cursor:pointer}
+.opt:hover{background:#F8FAFC}
+.tf{display:grid;gap:6px}
+.tfr{display:flex;gap:12px;align-items:center;border-bottom:1px solid #F1F5F9;padding:4px 0}
+.tfs{flex:1}
+.tfo{white-space:nowrap;cursor:pointer}
+.txt{width:100%;max-width:420px;padding:8px;border:1px solid #CBD5E1;border-radius:6px;font:inherit}
+.blank{display:block;margin:6px 0}
+.blank .txt{width:auto;min-width:240px}
+.right{margin:6px 0 10px;padding-left:0;list-style:none}
+.match{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid #F1F5F9}
+.match select{padding:6px;border:1px solid #CBD5E1;border-radius:6px;font:inherit}
+.fb{margin-top:10px;padding:8px 10px;border-radius:6px;line-height:1.5}
+.fb.ok{background:#DCFCE7;color:#14532D}
+.fb.part{background:#FEF3C7;color:#78350F}
+.fb.bad{background:#FEE2E2;color:#7F1D1D}
+.res{text-align:center;padding:16px;border-radius:8px;margin:12px 0;font-weight:bold}
+.res.ok{background:#DCFCE7;color:#14532D}
+.res.bad{background:#FEE2E2;color:#7F1D1D}
+.res .big{font-size:40px}
+.katex{font-size:1.05em}
+.math-error{color:#DC2626;font-family:monospace}
+@media (max-width:640px){.tfr{flex-wrap:wrap}.hd{flex-wrap:wrap}}

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EDU INTERACTIVE cho PowerPoint — Hướng dẫn</title>
+    <style>
+      body { font-family: "Segoe UI", Arial, sans-serif; max-width: 760px; margin: 24px auto; padding: 0 16px; color: #1e293b; line-height: 1.55; }
+      h1 { color: #0b1f3a; } code { background: #f1f5fb; padding: 1px 4px; border-radius: 4px; }
+    </style>
+  </head>
+  <body>
+    <h1>EDU INTERACTIVE cho PowerPoint</h1>
+    <p>Add-in mở một bảng điều khiển (task pane) bên phải PowerPoint để:</p>
+    <ul>
+      <li>Đăng nhập tài khoản giáo viên EDU INTERACTIVE (cần bản quyền còn hiệu lực).</li>
+      <li>Chọn phiên lớp học trực tiếp đang mở, mở/ngừng nhận/công bố đáp án từng câu, xem số học sinh đã trả lời theo thời gian thực.</li>
+      <li>Chèn slide "Vào lớp" có mã phiên + mã QR; thêm câu hỏi thành slide (không kèm đáp án).</li>
+      <li>Chèn công thức LaTeX dưới dạng ảnh vector SVG.</li>
+    </ul>
+    <h2>Cài đặt (sideload)</h2>
+    <ol>
+      <li>Tải manifest từ máy chủ trường: <code>https://&lt;máy chủ&gt;/addin/manifest.xml</code> (máy chủ phải chạy HTTPS).</li>
+      <li>PowerPoint trên Windows: đặt tệp manifest vào một thư mục chia sẻ mạng, thêm thư mục đó vào
+        <em>File → Options → Trust Center → Trust Center Settings → Trusted Add-in Catalogs</em>, khởi động lại PowerPoint,
+        rồi <em>Home → Add-ins → Advanced → Shared Folder</em>.</li>
+      <li>PowerPoint trên web: <em>Home → Add-ins → More Add-ins → My Add-ins → Upload My Add-in</em> và chọn tệp manifest.</li>
+      <li>Quản trị Microsoft 365 có thể triển khai cho cả trường qua Integrated Apps (Centralized Deployment).</li>
+    </ol>
+    <p>Các chức năng chèn cần PowerPoint hỗ trợ các requirement set PowerPointApi 1.4 và ImageCoercion 1.2 (Microsoft 365 bản mới); bản cũ hơn sẽ hiện thông báo và tắt chức năng tương ứng.</p>
+  </body>
+</html>

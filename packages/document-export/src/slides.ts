@@ -1,0 +1,279 @@
+import katex from 'katex';
+import type { LessonPlan, Question } from '@edu/ai-engine';
+import { z } from 'zod';
+import { esc } from './xml.js';
+
+/**
+ * Bài trình chiếu: mô hình dữ liệu + dựng HTML một slide (khung 1920×1080). Cùng một HTML dùng cho xem trước,
+ * trình chiếu trong ứng dụng, đo bố cục khi xuất PowerPoint và in PDF — nên bản xuất khớp với bản xem trước.
+ */
+
+export const SLIDE_LAYOUTS = ['title', 'section', 'content', 'two_column', 'image', 'quiz'] as const;
+export type SlideLayout = (typeof SLIDE_LAYOUTS)[number];
+export const SLIDE_LAYOUT_LABELS: Record<SlideLayout, string> = {
+  title: 'Trang tiêu đề',
+  section: 'Tiêu đề mục',
+  content: 'Nội dung',
+  two_column: 'Hai cột',
+  image: 'Hình ảnh + nội dung',
+  quiz: 'Câu hỏi trắc nghiệm',
+};
+export const SLIDE_THEMES = ['light', 'navy'] as const;
+export type SlideTheme = (typeof SLIDE_THEMES)[number];
+
+export const quizSchema = z.object({
+  question: z.string().max(2000),
+  options: z.array(z.string().max(500)).min(2).max(6),
+  answerIndex: z.number().int().min(0).max(5),
+});
+
+export const slideSchema = z.object({
+  id: z.string().min(1).max(64),
+  layout: z.enum(SLIDE_LAYOUTS),
+  title: z.string().max(300).default(''),
+  /** title/section: dòng phụ; content/image: không dùng. */
+  subtitle: z.string().max(500).default(''),
+  /** Nội dung: mỗi dòng một đoạn; "- " đầu dòng = gạch đầu dòng; dòng chỉ gồm $$...$$ = công thức khối; $...$ trong dòng. */
+  body: z.string().max(5000).default(''),
+  /** Cột phải (two_column). */
+  body2: z.string().max(5000).default(''),
+  /** Ảnh từ thư viện học liệu (layout image). */
+  imageId: z.string().max(64).nullable().default(null),
+  imageCaption: z.string().max(300).default(''),
+  quiz: quizSchema.nullable().default(null),
+  notes: z.string().max(10000).default(''),
+});
+export type Slide = z.output<typeof slideSchema>;
+
+export const deckSchema = z.object({
+  title: z.string().trim().min(1).max(300),
+  subject: z.string().trim().max(80).default(''),
+  grade: z.number().int().min(1).max(12).nullable().default(null),
+  theme: z.enum(SLIDE_THEMES).default('light'),
+  slides: z.array(slideSchema).min(1).max(300),
+});
+export type Deck = z.output<typeof deckSchema>;
+
+export const SLIDE_W = 1920;
+export const SLIDE_H = 1080;
+/** 1 px khung slide = 0,5 pt trên slide 13,333 × 7,5 in (16:9). */
+export const PX_TO_PT = 0.5;
+export const PX_TO_IN = 13.333 / SLIDE_W;
+
+export const THEME_COLORS: Record<SlideTheme, { bg: string; text: string; title: string; accent: string; bar: string; muted: string }> = {
+  light: { bg: 'FFFFFF', text: '1E293B', title: '0B1F3A', accent: 'D4A017', bar: '0B1F3A', muted: '64748B' },
+  navy: { bg: '0B1F3A', text: 'F1F5F9', title: 'FFFFFF', accent: 'E0B43A', bar: '07152A', muted: 'A8B6CC' },
+};
+
+/** CSS khung slide (đặt trong tài liệu có CSS KaTeX). Phông Arial để khớp hộp chữ PowerPoint. */
+export const SLIDE_CSS = `
+.edu-slide{position:relative;width:${SLIDE_W}px;height:${SLIDE_H}px;overflow:hidden;font-family:Arial,"Liberation Sans",Helvetica,sans-serif;box-sizing:border-box}
+.edu-slide *{box-sizing:border-box}
+.edu-slide.t-light{background:#FFFFFF;color:#1E293B}
+.edu-slide.t-navy{background:#0B1F3A;color:#F1F5F9}
+.edu-slide .bar{position:absolute;left:0;top:0;width:${SLIDE_W}px;height:16px;background:#D4A017}
+.edu-slide.t-navy .bar{background:#E0B43A}
+.edu-slide .foot{position:absolute;left:96px;right:96px;bottom:36px;height:36px;display:flex;justify-content:space-between;font-size:24px;color:#64748B}
+.edu-slide.t-navy .foot{color:#A8B6CC}
+.edu-slide h1{position:absolute;left:96px;top:72px;width:1728px;margin:0;font-size:60px;line-height:1.15;font-weight:bold;color:#0B1F3A}
+.edu-slide.t-navy h1{color:#FFFFFF}
+.edu-slide .rule{position:absolute;left:96px;top:184px;width:160px;height:8px;background:#D4A017}
+.edu-slide.t-navy .rule{background:#E0B43A}
+.edu-slide .body{position:absolute;left:96px;top:232px;width:1728px;font-size:40px;line-height:1.3}
+.edu-slide .body.col1{width:828px}
+.edu-slide .body.col2{left:996px;width:828px}
+.edu-slide .blk{margin:0 0 22px;position:relative}
+.edu-slide .blk.bullet{padding-left:48px}
+.edu-slide .blk.bullet::before{content:"";position:absolute;left:8px;top:0.5em;width:14px;height:14px;border-radius:50%;background:#D4A017;transform:translateY(-50%)}
+.edu-slide .blk.display{text-align:center}
+.edu-slide.l-title h1,.edu-slide.l-section h1{top:380px;text-align:center;font-size:80px}
+.edu-slide.l-section h1{top:420px}
+.edu-slide.l-title .rule,.edu-slide.l-section .rule{left:880px;top:auto;bottom:430px}
+.edu-slide.l-section .rule{bottom:390px}
+.edu-slide .sub{position:absolute;left:96px;top:690px;width:1728px;text-align:center;font-size:40px;color:#64748B}
+.edu-slide.t-navy .sub{color:#A8B6CC}
+.edu-slide.l-section .sub{top:700px}
+.edu-slide .imgbox{position:absolute;left:96px;top:232px;width:1000px;height:700px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.edu-slide .imgbox img{max-width:1000px;max-height:640px;object-fit:contain}
+.edu-slide .imgbox .cap{font-size:28px;color:#64748B;margin-top:12px;text-align:center}
+.edu-slide .imgbox .noimg{width:1000px;height:640px;border:4px dashed #CBD5E1;display:flex;align-items:center;justify-content:center;font-size:32px;color:#94A3B8}
+.edu-slide.l-image .body{left:1144px;width:680px}
+.edu-slide .opts{display:grid;grid-template-columns:1fr 1fr;gap:28px 40px;margin-top:36px}
+.edu-slide .opt{border:4px solid #CBD5E1;border-radius:20px;padding:22px 28px;font-size:40px;line-height:1.25;display:flex;gap:20px;align-items:flex-start}
+.edu-slide.t-navy .opt{border-color:#334A6B}
+.edu-slide .opt .lt{font-weight:bold;color:#D4A017;min-width:44px}
+.edu-slide .opt.correct.reveal{border-color:#16A34A;background:rgba(22,163,74,.14)}
+.edu-slide .katex{font-size:1.05em}
+.edu-slide .math-error{color:#DC2626;font-family:monospace}
+`;
+
+export interface SlideRenderOptions {
+  /** Số thứ tự hiển thị ở chân slide. */
+  number?: number;
+  total?: number;
+  /** URL ảnh (data: URL) cho layout image. */
+  imageSrc?: string | null;
+  /** Hiện đáp án câu hỏi trắc nghiệm. */
+  reveal?: boolean;
+}
+
+const MATH_RE = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
+export const hasMath = (s: string) => /\$\$[\s\S]+?\$\$|\$[^$\n]+?\$/.test(s);
+
+/** Chữ có công thức → HTML (chữ được thoát, công thức qua KaTeX; lỗi cú pháp hiện đỏ). */
+export function mathTextHtml(text: string): string {
+  let out = '';
+  let last = 0;
+  MATH_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = MATH_RE.exec(text))) {
+    out += esc(text.slice(last, m.index));
+    const latex = (m[1] ?? m[2])!;
+    try {
+      out += katex.renderToString(latex, { displayMode: m[1] !== undefined, throwOnError: true, output: 'htmlAndMathml', strict: 'ignore', trust: false });
+    } catch {
+      out += `<span class="math-error">${esc(m[0])}</span>`;
+    }
+    last = m.index + m[0].length;
+  }
+  return out + esc(text.slice(last));
+}
+
+export interface BodyBlock {
+  kind: 'para' | 'bullet' | 'display';
+  text: string;
+}
+/** Tách nội dung thành các đoạn (bỏ dòng trống). */
+export function parseBody(body: string): BodyBlock[] {
+  return body
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l): BodyBlock => {
+      if (/^[-*•]\s+/.test(l)) return { kind: 'bullet', text: l.replace(/^[-*•]\s+/, '') };
+      if (/^\$\$[\s\S]+\$\$$/.test(l)) return { kind: 'display', text: l };
+      return { kind: 'para', text: l };
+    });
+}
+
+const blocksHtml = (body: string, key: string) =>
+  parseBody(body)
+    .map((b, i) => `<div class="blk ${b.kind}" data-k="${key}${i}" data-kind="${b.kind}"${hasMath(b.text) ? ' data-math="1"' : ''}>${mathTextHtml(b.text)}</div>`)
+    .join('');
+
+const LETTERS = 'ABCDEF';
+
+/** HTML một slide (phần tử .edu-slide 1920×1080). Các phần tử có data-k để đo vị trí khi xuất PowerPoint. */
+export function slideHtml(slide: Slide, theme: SlideTheme, opts: SlideRenderOptions = {}): string {
+  const cls = `edu-slide t-${theme} l-${slide.layout}`;
+  const title = slide.title ? `<h1 data-k="title"${hasMath(slide.title) ? ' data-math="1"' : ''}>${mathTextHtml(slide.title)}</h1>` : '';
+  const foot = opts.number ? `<div class="foot" data-k="foot"><span></span><span>${opts.number}${opts.total ? ` / ${opts.total}` : ''}</span></div>` : '';
+  let inner = '';
+  switch (slide.layout) {
+    case 'title':
+    case 'section':
+      inner = `${title}<div class="rule"></div>${slide.subtitle ? `<div class="sub" data-k="sub"${hasMath(slide.subtitle) ? ' data-math="1"' : ''}>${mathTextHtml(slide.subtitle)}</div>` : ''}`;
+      break;
+    case 'content':
+      inner = `${title}<div class="rule"></div><div class="body">${blocksHtml(slide.body, 'b')}</div>`;
+      break;
+    case 'two_column':
+      inner = `${title}<div class="rule"></div><div class="body col1">${blocksHtml(slide.body, 'b')}</div><div class="body col2">${blocksHtml(slide.body2, 'c')}</div>`;
+      break;
+    case 'image': {
+      const img = opts.imageSrc
+        ? `<img data-k="img" src="${esc(opts.imageSrc)}" alt="${esc(slide.imageCaption || slide.title || 'Hình')}">`
+        : `<div class="noimg">${slide.imageId ? 'Không tải được ảnh' : 'Chưa chọn ảnh'}</div>`;
+      inner = `${title}<div class="rule"></div><div class="imgbox">${img}${slide.imageCaption ? `<div class="cap" data-k="cap">${mathTextHtml(slide.imageCaption)}</div>` : ''}</div><div class="body">${blocksHtml(slide.body, 'b')}</div>`;
+      break;
+    }
+    case 'quiz': {
+      const q = slide.quiz ?? { question: '', options: [], answerIndex: 0 };
+      const opts2 = q.options
+        .map(
+          (o, i) =>
+            `<div class="opt${i === q.answerIndex ? ' correct' : ''}${opts.reveal ? ' reveal' : ''}" data-k="o${i}"${hasMath(o) ? ' data-math="1"' : ''}><span class="lt">${LETTERS[i]}.</span><span>${mathTextHtml(o)}</span></div>`,
+        )
+        .join('');
+      inner = `${title}<div class="rule"></div><div class="body"><div class="blk para" data-k="q0" data-kind="para"${hasMath(q.question) ? ' data-math="1"' : ''}>${mathTextHtml(q.question)}</div><div class="opts">${opts2}</div></div>`;
+      break;
+    }
+  }
+  return `<div class="${cls}"><div class="bar"></div>${inner}${foot}</div>`;
+}
+
+let n = 0;
+export const newSlideId = () => `s${Date.now().toString(36)}${(n++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+export function blankSlide(layout: SlideLayout = 'content'): Slide {
+  return slideSchema.parse({ id: newSlideId(), layout, quiz: layout === 'quiz' ? { question: '', options: ['', '', '', ''], answerIndex: 0 } : null });
+}
+
+/** Câu trắc nghiệm trong ngân hàng → slide câu hỏi (đáp án và lời giải đưa vào ghi chú người trình bày). */
+export function quizSlideFromQuestion(q: Extract<Question, { type: 'mcq' }>, title = 'Câu hỏi'): Slide {
+  return slideSchema.parse({
+    id: newSlideId(),
+    layout: 'quiz',
+    title,
+    quiz: { question: q.stem, options: q.options.slice(0, 6), answerIndex: Math.min(q.answerIndex, 5) },
+    notes: `Đáp án: ${LETTERS[q.answerIndex] ?? '?'}${q.explanation ? `\nGiải thích: ${q.explanation}` : ''}`,
+  });
+}
+
+const lines = (xs: string[]) => xs.map((x) => `- ${x.replace(/\n+/g, ' ')}`).join('\n');
+
+/**
+ * Giáo án → khung bài trình chiếu (chỉ dùng nội dung đã có trong giáo án, không tự thêm kiến thức):
+ * tiêu đề, mục tiêu, từng hoạt động (nội dung + nhiệm vụ học sinh), phiếu học tập, câu hỏi tương tác.
+ */
+export function deckFromLesson(plan: LessonPlan, meta: { subject: string; grade: number }): Deck {
+  const slides: Slide[] = [];
+  const add = (s: Partial<Slide> & { layout: SlideLayout }) => slides.push(slideSchema.parse({ id: newSlideId(), ...s }));
+  add({ layout: 'title', title: plan.title, subtitle: `${meta.subject} – Lớp ${meta.grade}` });
+  add({ layout: 'content', title: 'Mục tiêu bài học', body: lines([...plan.objectives.knowledge, ...plan.objectives.competencies.slice(0, 2)]) });
+  const acts: [string, LessonPlan['activities']['warmUp']][] = [
+    ['Mở đầu', plan.activities.warmUp],
+    ...plan.activities.knowledge.map((a, i): [string, LessonPlan['activities']['warmUp']] => [`Hình thành kiến thức ${i + 1}`, a]),
+    ['Luyện tập', plan.activities.practice],
+    ['Vận dụng', plan.activities.application],
+  ];
+  for (const [label, a] of acts) {
+    add({ layout: 'section', title: a.name, subtitle: `Hoạt động: ${label}` });
+    const tasks = a.organization.map((o) => o.students).filter(Boolean);
+    add({
+      layout: 'content',
+      title: a.name,
+      body: [a.content, ...(tasks.length ? [lines(tasks)] : [])].join('\n'),
+      notes: [`Mục tiêu: ${a.objective}`, `Sản phẩm: ${a.product}`, ...a.organization.map((o) => `${o.step} – GV: ${o.teacher}`)].join('\n'),
+    });
+  }
+  if (plan.worksheet.length)
+    add({
+      layout: 'content',
+      title: 'Phiếu học tập',
+      body: plan.worksheet.map((w, i) => `Câu ${i + 1}. ${w.question.replace(/\n+/g, ' ')}`).join('\n'),
+      notes: plan.worksheet.map((w, i) => `Câu ${i + 1} – đáp án: ${w.answer}`).join('\n'),
+    });
+  for (const q of plan.interactiveQuestions)
+    add({ layout: 'content', title: 'Câu hỏi thảo luận', body: q.question, notes: `Thời điểm: ${q.moment}\nKỳ vọng: ${q.expected}` });
+  return deckSchema.parse({ title: plan.title, subject: meta.subject, grade: meta.grade, theme: 'light', slides });
+}
+
+const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:">`;
+
+/** Trang trống chứa CSS slide, dùng cho cửa sổ đo bố cục khi xuất PowerPoint. */
+export function slideStageHtml(katexCss: string): string {
+  return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8">${CSP}<style>${katexCss}\n${SLIDE_CSS}\nhtml,body{margin:0;padding:0;background:#fff;overflow:hidden}::-webkit-scrollbar{display:none}</style></head><body><div id="root"></div></body></html>`;
+}
+
+/** Cả bài trình chiếu thành một tài liệu in PDF: mỗi slide một trang 13,333 × 7,5 in (16:9). */
+export function deckPrintHtml(deck: Deck, katexCss: string, images: ReadonlyMap<string, string>): string {
+  const pages = deck.slides
+    .map((s, i) => `<div class="page">${slideHtml(s, deck.theme, { number: i + 1, total: deck.slides.length, imageSrc: s.imageId ? (images.get(s.imageId) ?? null) : null })}</div>`)
+    .join('');
+  return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8">${CSP}<title>${esc(deck.title)}</title><style>${katexCss}\n${SLIDE_CSS}
+@page{size:13.333in 7.5in;margin:0}html,body{margin:0;padding:0}
+.page{width:1280px;height:720px;overflow:hidden;break-after:page;page-break-after:always}
+.page:last-child{break-after:auto;page-break-after:auto}
+.page .edu-slide{zoom:0.66667}</style></head><body>${pages}</body></html>`;
+}

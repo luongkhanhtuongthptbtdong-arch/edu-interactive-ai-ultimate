@@ -1,0 +1,39 @@
+# Nhật ký thay đổi
+
+## 0.1.0 — 17/12/2026 (bản phát hành đầu tiên, chưa thử trên môi trường thật)
+
+### Giai đoạn 7 — Hoàn thiện
+- **Bộ cài Windows**:
+  - Build được NSIS Setup x64 và Portable, kể cả từ Linux (`dist:win-from-linux`, không cần Wine).
+  - Biểu tượng ứng dụng riêng.
+  - Bộ kiểm tra tĩnh `tests/packaging/verify-win-installer.py`: 23 mục, đạt 23/23.
+  - Script cài/chạy/gỡ cài đặt thật trên Windows `windows-install-smoke.ps1`, gắn vào CI.
+- **Kiểm thử tải** `tests/load/live-load.mjs` trên máy chủ thật: 60 học sinh × 8 câu, 120 học sinh × 6 câu và 4 lớp × 45 học sinh song song. Cả ba kịch bản 0 lỗi, số liệu khớp, nộp bài p95 ≤ 20 ms.
+- **Sửa lỗi giới hạn tốc độ**, phát hiện nhờ kiểm thử tải:
+  - Trước đây 120 học sinh chung một IP NAT thì 60 em bị từ chối vào lớp, và vài giáo viên cùng trường có thể chạm trần chung.
+  - Nay giới hạn chung tính theo tài khoản đã xác thực (chữ ký JWT được kiểm tra trước). API học sinh có bộ giới hạn riêng.
+  - Hai biến cấu hình mới: `RATE_LIMIT_PER_MIN`, `LIVE_JOIN_LIMIT_PER_IP`.
+- **Rà soát bảo mật** ([docs/SECURITY.md](docs/SECURITY.md)):
+  - `pnpm audit --prod`: 0 lỗ hổng; vá `semver` trong chuỗi build bằng override.
+  - Rà SQL, RBAC, header, Electron, log và CSDL: không có API key/mật khẩu dạng rõ.
+- E2E SCORM chạy được trên **bản đã đóng gói** (`EDU_E2E_PACKAGED`).
+- Tài liệu: SECURITY, LOAD_TEST, WINDOWS_BUILD (cập nhật), danh sách kiểm tra phát hành (DEPLOYMENT §13), mục cài đặt và câu hỏi thường gặp trong USER_GUIDE.
+
+### Giai đoạn 6 — PowerPoint & SCORM
+- Đóng gói SCORM 1.2 / 2004 3rd Edition (manifest hợp lệ theo XSD), đã kiểm thử trên Moodle 4.5.
+- PowerPoint Add-in Office.js: task pane riêng, manifest do máy chủ sinh. Mới kiểm thử với Office.js giả lập.
+
+### Giai đoạn 5 — Lớp học tương tác
+- Trang web học sinh (QR/mã 6 số), WebSocket, chấm tự động + chấm tay, quản lý lớp/học sinh, thống kê, chính sách lưu trữ/xóa dữ liệu.
+
+### Giai đoạn 4 — Tài liệu
+- Xuất Word (công thức OMML sửa được), PDF, HTML5; tạo đề theo ma trận nhiều mã đề; thiết kế/trình chiếu slide; xuất PowerPoint.
+
+### Giai đoạn 3 — Học liệu
+- Thư viện học liệu, OCR ngoại tuyến (Tesseract vi/en), ảnh → bài toán bằng AI, công cụ Toán (đồ thị, giải phương trình bằng phân số chính xác).
+
+### Giai đoạn 2 — AI
+- AI Gateway phía máy chủ (OpenAI + Gemini, dự phòng, hạn mức, ngân sách), soạn giáo án, ngân hàng câu hỏi có bước kiểm tra nhất quán. Mới kiểm thử với máy AI giả lập.
+
+### Giai đoạn 1 — Nền tảng
+- Monorepo, máy chủ API (Argon2id, JWT, RBAC, chống brute force), bản quyền tập trung (một Super Admin, dùng thử 7 ngày, giới hạn thiết bị, lease Ed25519 dùng ngoại tuyến), ứng dụng Electron bảo mật, nhật ký kiểm toán.
