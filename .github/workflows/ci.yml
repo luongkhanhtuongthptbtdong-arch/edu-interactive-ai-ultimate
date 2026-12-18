@@ -37,6 +37,12 @@ jobs:
       # build trước test: test OCR dùng worker + lõi WASM trong apps/desktop/ocr-dist
       - run: pnpm build
       - run: pnpm test
+      # Lớp học trên máy này: cùng bộ test máy chủ trên PostgreSQL nhúng (PGlite), E2E Electron + điện thoại qua địa chỉ
+      # mạng của máy, kiểm thử tải 45 học sinh.
+      - run: pnpm vitest run apps/server
+        env: { TEST_DB_DRIVER: pglite }
+      - run: pnpm test:e2e:local
+      - run: pnpm test:load:local -- --students 45 --questions 8
 
   windows-installer:
     needs: test
@@ -71,10 +77,10 @@ jobs:
       - name: Ghi chú loại bộ cài
         shell: bash
         run: |
-          if [ -n "$LICENSE_PUBLIC_KEYS_PEM" ] && [ -n "$EDU_DEFAULT_SERVER_URL" ]; then
-            echo "### Bộ cài SẢN XUẤT: máy chủ $EDU_DEFAULT_SERVER_URL, khóa công khai từ secret LICENSE_PUBLIC_KEYS_PEM" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$LICENSE_PUBLIC_KEYS_PEM" ]; then
+            echo "### Bộ cài SẢN XUẤT: khóa công khai của chủ sở hữu (secret LICENSE_PUBLIC_KEYS_PEM)${EDU_DEFAULT_SERVER_URL:+, máy chủ mặc định $EDU_DEFAULT_SERVER_URL}" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "### Bộ cài THỬ NGHIỆM: khóa phát triển + máy chủ localhost — chưa dùng được với máy chủ thật. Xem docs/VPS_SETUP.md" >> "$GITHUB_STEP_SUMMARY"
+            echo "### Bộ cài THỬ NGHIỆM: khóa phát triển — mã kích hoạt của chủ sở hữu CHƯA dùng được. Xem docs/GIAO_VIEN_LOP_HOC.md (phần chủ sở hữu)" >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -90,13 +96,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Chỉ phát hành bộ cài sản xuất
+      - name: Chỉ phát hành bộ cài có khóa của chủ sở hữu
         env:
           PEM: ${{ secrets.LICENSE_PUBLIC_KEYS_PEM }}
-          URL: ${{ vars.EDU_SERVER_URL }}
         run: |
-          if [ -z "$PEM" ] || [ -z "$URL" ]; then
-            echo "::error::Chưa đặt secret LICENSE_PUBLIC_KEYS_PEM và biến EDU_SERVER_URL — không phát hành bộ cài thử nghiệm."; exit 1
+          if [ -z "$PEM" ]; then
+            echo "::error::Chưa đặt secret LICENSE_PUBLIC_KEYS_PEM (khóa công khai của chủ sở hữu) — không phát hành bộ cài thử nghiệm."; exit 1
           fi
       - uses: actions/download-artifact@v4
         with: { name: windows-installers, path: installers }
@@ -106,7 +111,8 @@ jobs:
           URL: ${{ vars.EDU_SERVER_URL }}
         run: |
           cd installers && sha256sum *.exe > SHA256SUMS.txt
-          printf 'Bộ cài Windows 10/11 x64 cho máy chủ %s.\n\n- **Setup**: cài vào máy (khuyên dùng).\n- **Portable**: chạy không cần cài.\n\nBộ cài chưa ký số: nếu Windows cảnh báo, chọn "More info" → "Run anyway".\n' "$URL" > notes.md
+          if [ -n "$URL" ]; then WHERE="mặc định kết nối máy chủ $URL (vẫn chọn được lớp học trên máy này)"; else WHERE="lớp học chạy ngay trên máy giáo viên — học sinh cùng Wi-Fi quét QR (vẫn kết nối được máy chủ của trường)"; fi
+          printf 'Bộ cài Windows 10/11 x64: %s.\n\n- **Setup**: cài vào máy (khuyên dùng).\n- **Portable**: chạy không cần cài.\n\nBộ cài chưa ký số: nếu Windows cảnh báo, chọn "More info" → "Run anyway".\nHướng dẫn giáo viên: docs/GIAO_VIEN_LOP_HOC.md\n' "$WHERE" > notes.md
           # Release tạo bằng giao diện GitHub (Releases → Draft a new release) đã tồn tại ⇒ chỉ đính kèm tệp.
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber *.exe SHA256SUMS.txt

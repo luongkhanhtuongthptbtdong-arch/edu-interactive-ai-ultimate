@@ -17,4 +17,6 @@ export interface AppContext {
   aiFetch?: typeof fetch;
   /** Kênh sự kiện lớp học trực tiếp (dùng chung giữa REST và WebSocket). */
   live: LiveBus;
+  /** Địa chỉ cho học sinh tính lúc chạy (chế độ máy này: http://<IP Wi-Fi của laptop>:<cổng>, có thể đổi khi đổi mạng). */
+  publicBaseUrl?: () => string | undefined;
 }

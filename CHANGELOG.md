@@ -1,5 +1,19 @@
 # Nhật ký thay đổi
 
+## 0.2.0 — chưa phát hành (đã kiểm thử tự động)
+
+### Lớp học trên máy này — không cần máy chủ
+- Ứng dụng tự chạy máy chủ lớp học trên laptop giáo viên; học sinh **cùng Wi-Fi** quét QR là vào làm bài. Lần đầu mở ứng dụng có màn hình chọn cách dùng; chế độ máy chủ của trường giữ nguyên.
+- CSDL PostgreSQL nhúng (PGlite/WebAssembly) dùng chung migration với máy chủ; toàn bộ test máy chủ đạt trên cả hai CSDL.
+- **Mã kích hoạt ngoại tuyến** do chủ sở hữu ký (Ed25519) theo Mã máy; công cụ tạo khóa chủ sở hữu có mật khẩu + cấp mã + nhật ký ngay trong ứng dụng. Không thu hồi được trước hạn (ghi rõ).
+- Từ mạng Wi-Fi chỉ dùng được trang/API học sinh; mọi chức năng giáo viên chỉ trên chính laptop.
+- Bảng kết nối trong lớp: chọn mạng cho QR, hướng dẫn điểm phát Wi-Fi, nút mở tường lửa Windows (một lần, hỏi quyền UAC).
+- Giáo viên tự nhập API key AI của mình (mã hóa, lưu trên máy).
+- Mật khẩu Argon2id chuyển sang thư viện WebAssembly `hash-wasm` (tương thích hash cũ), bỏ module gốc `argon2`.
+- Kiểm thử: E2E 10 bước (3 điện thoại qua IP mạng), tải 60 học sinh × 8 câu 0 lỗi, tự kiểm tra `--self-test-local-server` trên bản đã cài (CI Windows).
+- CI phát hành chỉ cần secret `LICENSE_PUBLIC_KEYS_PEM` (biến `EDU_SERVER_URL` nay là tùy chọn).
+- Hướng dẫn giáo viên: `docs/GIAO_VIEN_LOP_HOC.md`.
+
 ## 0.1.0 — 17/12/2026 (bản phát hành đầu tiên, chưa thử trên môi trường thật)
 
 ### Sau phát hành — CI trên GitHub

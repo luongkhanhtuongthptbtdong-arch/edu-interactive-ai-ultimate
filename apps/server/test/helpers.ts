@@ -1,4 +1,4 @@
-import { createPool, migrate, type Db } from '@edu/database';
+import { createEmbeddedDb, createPool, migrate, type Db } from '@edu/database';
 import { LeaseSigner, generateSigningKeyPair } from '@edu/license';
 import { createHash } from 'node:crypto';
 import request from 'supertest';
@@ -22,8 +22,9 @@ export async function setup(envOverrides: Record<string, string> = {}, opts: { a
     LIVE_JOIN_LIMIT_PER_IP: '100000',
     ...envOverrides,
   });
-  const db: Db = createPool(config.DATABASE_URL, 5);
-  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  // TEST_DB_DRIVER=pglite: chạy cùng bộ kiểm thử trên PostgreSQL nhúng (chế độ lớp học trên máy giáo viên).
+  const db: Db = process.env.TEST_DB_DRIVER === 'pglite' ? await createEmbeddedDb() : createPool(config.DATABASE_URL, 5);
+  if (process.env.TEST_DB_DRIVER !== 'pglite') await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(db, undefined, () => undefined);
   const signer = new LeaseSigner(config.licensePrivateKeyPem);
   const secretBox = new SecretBox(Buffer.alloc(32, 7).toString('base64'));

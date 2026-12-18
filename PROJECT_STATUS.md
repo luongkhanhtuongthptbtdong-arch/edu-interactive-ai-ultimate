@@ -1,6 +1,6 @@
 # PROJECT STATUS — EDU INTERACTIVE AI ULTIMATE
 
-Cập nhật: 2026-12-17 · Phiên bản: 0.1.0
+Cập nhật: 2026-12-18 · Phiên bản: 0.2.0 (chưa gắn thẻ phát hành)
 
 Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · 🟢 Đã chạy thử · 🟡 Đã lập trình, chưa kiểm thử đầy đủ · ⛔ Chưa triển khai do thiếu dịch vụ/môi trường · ⬜ Chưa làm
 
@@ -14,6 +14,7 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 | 5 – Lớp học tương tác | **Hoàn thành phần lõi** — trang web học sinh (QR/mã 6 số, không cài đặt), WebSocket thời gian thực, chấm tự động + chấm tay tự luận, quản lý lớp/học sinh, thống kê, chính sách lưu trữ/xóa dữ liệu. Đã kiểm thử E2E với Chromium giả lập điện thoại; **chưa thử trên điện thoại thật qua Wi-Fi trường**. Kiểm thử tải 60–180 học sinh đồng thời: đạt (Giai đoạn 7). |
 | 6 – PowerPoint & SCORM | **Hoàn thành phần lõi** — gói SCORM 1.2 / 2004 3rd Edition (manifest hợp lệ theo XSD chính thức, **đã kiểm thử trên Moodle 4.5 thật**: điểm vào sổ điểm); PowerPoint Add-in Office.js (manifest XML + task pane riêng do máy chủ phục vụ). **Add-in chưa được thử trong Microsoft PowerPoint thật** (môi trường không có PowerPoint; kiểm thử dùng Office.js giả lập). |
 | 7 – Hoàn thiện | **Hoàn thành** — bộ cài Windows (build + kiểm tra tĩnh + cài/chạy/gỡ tự động trên Windows trong CI), biểu tượng, kiểm thử tải (sửa lỗi giới hạn tốc độ), rà soát bảo mật, tài liệu phát hành, hồi quy toàn bộ |
+| Bổ sung – Lớp học trên máy này | **Đã lập trình và kiểm thử tự động** — máy chủ lớp học chạy ngay trong ứng dụng (không cần VPS), học sinh cùng Wi-Fi quét QR; mã kích hoạt ngoại tuyến do chủ sở hữu ký. **Chưa thử với điện thoại thật qua Wi-Fi thật**; tường lửa Windows mới thử trên Windows Server trong CI |
 
 ## Giai đoạn 1 — chi tiết
 | Chức năng | Trạng thái | Bằng chứng |
@@ -201,6 +202,25 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 - electron-builder dừng sau khi tạo bộ cài vì cấu hình publish (`Cannot read properties of null (reading 'channel')`) ⇒ đặt `publish: null`, vì ứng dụng kiểm tra cập nhật qua API máy chủ, không dùng electron-updater.
 - `verify-win-installer.py` chỉ tìm `7z` trong PATH và đọc đầu ra theo bảng mã hệ thống ⇒ thêm đường dẫn 7-Zip mặc định của Windows và đọc UTF-8 (để chạy được trên CI Windows).
 
+## Bổ sung — Lớp học trên máy này (0.2.0)
+Giáo viên không cần máy chủ: ứng dụng tự chạy toàn bộ máy chủ lớp học (API + trang học sinh `/join` + WebSocket) trên laptop.
+
+| Chức năng | Trạng thái | Bằng chứng |
+|---|---|---|
+| CSDL PostgreSQL nhúng (PGlite, WebAssembly) dùng **nguyên** migration và câu SQL của máy chủ; bộ chuyển đổi tương thích `pg` (khóa độc quyền cho transaction) | ✅ | **Toàn bộ 56 test máy chủ (9 tệp) chạy đạt trên PGlite** (`TEST_DB_DRIVER=pglite pnpm vitest run apps/server`) và vẫn đạt trên PostgreSQL thật |
+| Mật khẩu Argon2id chuyển sang `hash-wasm` (WebAssembly, không cần module gốc trong Electron/Windows); **tương thích hai chiều** với hash cũ | ✅ | `password.test.ts` (hash do argon2 gốc tạo vẫn đăng nhập được); E2E đăng nhập CSDL phát triển cũ: đạt |
+| Máy chủ nhúng `startLocalServer` (`apps/server/src/local/`): nghe trên mọi card mạng, cổng 8787 (bận ⇒ cổng kế tiếp), QR dùng IP Wi-Fi (ưu tiên Wi-Fi > điểm phát của laptop > dây mạng, bỏ card ảo), dữ liệu lưu đĩa | ✅ | `local-server.test.ts` (3 test) |
+| **Từ mạng LAN chỉ dùng được API học sinh** (`/join`, `/api/play/*`, `/api/health`, WebSocket học sinh); đăng nhập/quản lý lớp/AI/cài đặt chỉ từ 127.0.0.1; không có Super Admin, tắt tự đăng ký, không mount API bản quyền/quản trị | ✅ | test + E2E: gọi API giáo viên qua IP mạng ⇒ 403 `teacher_only` |
+| Mã kích hoạt ngoại tuyến `EDU1.…` (lease Ed25519 gắn Mã máy 80 bit, hạn dùng = hạn bản quyền); khóa chủ sở hữu mã hóa bằng mật khẩu (scrypt N=2^17 + AES-256-GCM); công cụ cấp mã + nhật ký trong ứng dụng | ✅ | `packages/license/test/offline.test.ts` (5 test: máy khác, khóa lạ, sửa nội dung, hết hạn, sai mật khẩu, tệp bị sửa) |
+| Giao diện: chọn cách dùng, kích hoạt (Mã máy + dán mã), tự khởi động lớp + tự đăng nhập, bảng Wi-Fi/QR trong lớp học (chọn mạng, hướng dẫn điểm phát), nút mở tường lửa Windows (UAC), Cài đặt AI do giáo viên tự nhập key, trang bản quyền cục bộ | ✅ | E2E `tests/e2e/local-classroom.e2e.cjs` **10/10 bước**: chủ sở hữu tạo khóa → bản cài chưa nhúng khóa từ chối mã → bản có khóa nhận mã → 3 "điện thoại" Pixel 7 vào lớp qua `http://<IP mạng>:<cổng>/join` → trả lời → giáo viên thấy 3/3 → công bố → API giáo viên bị chặn từ mạng → mở lại ứng dụng dữ liệu còn |
+| Kiểm thử tải trên máy chủ nhúng | ✅ | `pnpm test:load:local`: 45 HS × 8 câu và **60 HS × 8 câu: 0 lỗi**, số liệu khớp, thông báo WS p95 124 ms, nộp bài p95 8 ms, RSS ≈ 0,5–0,6 GB |
+| Bộ cài chứa `resources/{pglite,migrations,student-web}`; tự kiểm tra `--self-test-local-server` chạy bằng đúng tệp đã đóng gói | ✅ (Linux) · CI Windows | `verify-win-installer.py`: thêm 7 mục, **0 lỗi**; bản đóng gói `linux-unpacked`: tự kiểm tra **10/10 bước**. CI Windows: chạy tự kiểm tra trên bản đã cài + thêm quy tắc tường lửa (`--self-test-firewall`) |
+| Hồi quy chế độ máy chủ | ✅ | 179 test (25 tệp); E2E desktop 12, ai 7, phase3 11, phase4 9, phase5 9, phase6 4, addin 8: tất cả đạt; tải máy chủ thật 40 HS: 0 lỗi |
+
+**Lỗi phát hiện nhờ E2E (đã xử lý):** WebSocket của trình duyệt kiểm thử đi qua proxy HTTP của môi trường phát triển nên bị 403; điện thoại thật không có proxy này ⇒ E2E chạy Chromium không dùng proxy (máy chủ không cần sửa, đã đối chứng bằng client WebSocket trực tiếp).
+
+**Giới hạn (nói rõ với người dùng trong ứng dụng và `docs/GIAO_VIEN_LOP_HOC.md`):** học sinh phải cùng mạng với laptop; Wi-Fi bật "cách ly thiết bị" thì phải dùng điểm phát Wi-Fi; mã ngoại tuyến không thu hồi được trước hạn; HTTP (không mã hóa) trong mạng nội bộ; không có PowerPoint Add-in ở chế độ này; AI vẫn cần Internet + API key của giáo viên.
+
 ## Lệnh tái hiện kiểm thử
 ```bash
 pnpm build && pnpm typecheck && pnpm lint && pnpm test   # 169 test / 22 file (test SCORM cần xmllint + Chromium của Playwright) (cần PostgreSQL, xem README; test LibreOffice tự bỏ qua nếu không có soffice)
@@ -216,7 +236,12 @@ pnpm test:e2e:phase6                             # 4 bước Desktop → gói SC
 pnpm test:e2e:addin                              # 8 bước task pane PowerPoint (Office.js GIẢ LẬP)
 # Moodle cục bộ (xem docs/DEPLOYMENT.md mục 11): php admin/cli/install.php ... && php -S 127.0.0.1:8090
 pnpm test:load -- --students 60 --questions 8   # Giai đoạn 7: kiểm thử tải trên máy chủ đang chạy
-pnpm --filter @edu/desktop dist:win-from-linux && pnpm test:packaging:win   # bộ cài Windows + 23 kiểm tra tĩnh (cần 7z, pefile)
+pnpm --filter @edu/desktop dist:win-from-linux && pnpm test:packaging:win   # bộ cài Windows + 30 kiểm tra tĩnh (cần 7z, pefile)
+# Lớp học trên máy này (không cần server/PostgreSQL):
+TEST_DB_DRIVER=pglite pnpm vitest run apps/server   # 56 test máy chủ trên PostgreSQL nhúng
+pnpm test:e2e:local                              # 10 bước: kích hoạt ngoại tuyến + 3 điện thoại qua IP mạng
+pnpm test:load:local -- --students 60 --questions 8
+# Bản đóng gói: EDU_SELF_TEST_OUT=kq.json apps/desktop/release/linux-unpacked/edu-interactive --self-test-local-server
 # Bản đóng gói: pnpm --filter @edu/desktop dist:linux-dir rồi EDU_E2E_PACKAGED=$PWD/apps/desktop/release/linux-unpacked/edu-interactive pnpm test:e2e:phase6
 # Giới hạn xác thực 50 lần/15 phút/IP: chạy liên tiếp nhiều bộ E2E thì khởi động lại server dev giữa các bộ.
 ```
@@ -236,6 +261,8 @@ pnpm --filter @edu/desktop dist:win-from-linux && pnpm test:packaging:win   # b�
 - Giai đoạn 7: `apps/desktop/build-resources/icon.{ico,png}`, `apps/desktop/scripts/dist-win-linux.cjs`, `tests/packaging/{verify-win-installer.py,windows-install-smoke.ps1}`, `tests/load/live-load.mjs`, `apps/server/test/ratelimit.test.ts`, `docs/{SECURITY,LOAD_TEST}.md`, `CHANGELOG.md`
 - Giai đoạn 2: `packages/ai-engine/src/*`, `packages/database/migrations/002_ai.sql`, `apps/server/src/{services/ai-service,routes/ai,lib/secret-box,middleware/license}.ts`, `apps/desktop/electron/{doc-extract,content-store}.ts`, `apps/desktop/src/pages/{AiSettingsPage,LessonAiPage,QuestionBankPage}.tsx`, `apps/desktop/src/components/{MathText,LessonPlanView,QuestionView,QuestionEditor,SourceDocPicker}.tsx`, `tests/e2e/{ai.e2e.cjs,mock-ai-server.mjs}` (mock CHỈ dùng kiểm thử)
 
+- Lớp học trên máy này: `packages/database/src/pglite.ts`, `apps/server/src/local/{local-server,lan}.ts`, `packages/license/src/offline.ts`, `apps/desktop/electron/{local-mode,owner-tools,firewall,self-test}.ts`, `apps/desktop/scripts/prepare-local.mjs`, `apps/desktop/src/pages/{ModePage,LocalActivationPage,OwnerToolsPage}.tsx`, `apps/desktop/src/components/LocalClassPanel.tsx`, `tests/e2e/local-classroom.e2e.cjs`, `tests/load/local-load.ts`, `docs/GIAO_VIEN_LOP_HOC.md`
+
 ## Lỗi/hạn chế còn tồn tại
 1. Bộ cài NSIS/Portable đã cài/gỡ tự động trên Windows Server 2025 (CI) nhưng **chưa thử tay trên Windows 10/11** và **chưa ký số** (SmartScreen sẽ cảnh báo).
 2. Biểu tượng hiện tại do nhóm phát triển tự vẽ; thay bằng biểu tượng chính thức bằng cách ghi đè `build-resources/icon.{ico,png}`.
@@ -253,6 +280,8 @@ pnpm --filter @edu/desktop dist:win-from-linux && pnpm test:packaging:win   # b�
 12. Sửa lỗi phát hiện trong Giai đoạn 4: nhật ký `ai_usage` ghi song song nên thứ tự lần thử (chính → dự phòng) có thể đảo ⇒ nay ghi tuần tự (test `ai.test.ts` từng chập chờn vì lỗi này).
 
 13. PowerPoint Add-in chưa thử trong PowerPoint thật; manifest chưa qua công cụ kiểm tra chính thức của Microsoft (xem Giai đoạn 6).
+
+14. Lớp học trên máy này: chưa thử điện thoại thật qua Wi-Fi/điểm phát thật; hộp thoại UAC khi mở tường lửa chưa thử tay trên Windows 10/11 (CI chạy với quyền quản trị, không có hộp thoại). Máy chủ nhúng dùng khoảng 0,5 GB RAM khi mở lớp.
 
 ## Việc cần làm trên môi trường thật (không làm được trong môi trường phát triển)
 1. Đẩy repo lên GitHub, chạy job CI `windows-installer` (build gốc trên Windows + cài/gỡ thật) hoặc làm theo checklist thủ công trong `docs/WINDOWS_BUILD.md`.

@@ -8,7 +8,12 @@ import { LocalDb } from './local-db.js';
 import { SecureStore } from './secure-store.js';
 import { ApiClient, validateServerUrl } from './api-client.js';
 import { getDeviceInfo } from './device.js';
-import { LicenseGuard } from './license-guard.js';
+import { LicenseGuard, type AppMode } from './license-guard.js';
+import { LocalClassroom } from './local-mode.js';
+import { OwnerTools } from './owner-tools.js';
+import { allowFirewall, firewallStatus } from './firewall.js';
+import { selfTestFirewall, selfTestLocalServer, writeResult } from './self-test.js';
+import { machineCode } from '@edu/license';
 import { ContentStore } from './content-store.js';
 import { extractDocument } from './doc-extract.js';
 import { LIBRARY_KINDS, LibraryStore } from './library-store.js';
@@ -23,12 +28,17 @@ import { buildPptx, MEASURE_JS, type MeasuredBox, type SlideImage } from './slid
 
 const isDev = !app.isPackaged && !!process.env.VITE_DEV_SERVER_URL;
 const resourcesDir = app.isPackaged ? process.resourcesPath : join(__dirname, '..', 'resources');
+/** Tài nguyên máy chủ lớp học nhúng: bản đóng gói => resources/, chạy từ mã nguồn => local-dist/ (scripts/prepare-local.mjs). */
+const localResourcesDir = app.isPackaged ? process.resourcesPath : join(__dirname, '..', 'local-dist');
 const CHECKIN_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 if (process.env.EDU_USER_DATA_DIR) app.setPath('userData', process.env.EDU_USER_DATA_DIR);
 
 function loadPublicKeys(): string[] {
-  const pem = readFileSync(join(resourcesDir, 'license-public-keys.pem'), 'utf8');
+  // Chỉ khi chạy từ mã nguồn (kiểm thử E2E): cho phép thêm khóa công khai để mô phỏng bản build lại với khóa của
+  // chủ sở hữu. Bản đóng gói (app.isPackaged) bỏ qua biến này — không thể tự thêm khóa tin cậy vào ứng dụng đã cài.
+  const extra = !app.isPackaged && process.env.EDU_EXTRA_PUBLIC_KEYS_FILE ? readFileSync(process.env.EDU_EXTRA_PUBLIC_KEYS_FILE, 'utf8') : '';
+  const pem = readFileSync(join(resourcesDir, 'license-public-keys.pem'), 'utf8') + '\n' + extra;
   return pem.match(/-----BEGIN PUBLIC KEY-----[\s\S]+?-----END PUBLIC KEY-----/g)?.map((k) => k + '\n') ?? [];
 }
 
@@ -40,7 +50,17 @@ async function bootstrap() {
   const secure = new SecureStore(db);
   const api = new ApiClient(db, secure);
   const device = await getDeviceInfo(db, app.getVersion());
-  const guard = new LicenseGuard(db, api, device, loadPublicKeys());
+  // Chế độ dùng: 'local' (lớp học chạy ngay trên máy này) | 'server' (máy chủ của trường) | null (chưa chọn).
+  // Bản cài cũ đã đăng nhập/kích hoạt với máy chủ => giữ nguyên chế độ máy chủ.
+  // Bản build cho trường (có địa chỉ máy chủ gắn sẵn) và bản kiểm thử trỏ tới máy chủ => mặc định dùng máy chủ.
+  if (!db.get<AppMode>('app.mode') && (api.hasRefreshToken || db.get('license.lease') || process.env.EDU_SERVER_URL || process.env.EDU_DEFAULT_SERVER_URL))
+    db.set('app.mode', 'server');
+  const mode = () => db.get<AppMode>('app.mode');
+  const publicKeys = loadPublicKeys();
+  const guard = new LicenseGuard(db, api, device, publicKeys, mode);
+  const localClass = new LocalClassroom(db, secure, { userData: app.getPath('userData'), resourcesDir: localResourcesDir });
+  const owner = new OwnerTools(db, publicKeys);
+  app.on('will-quit', () => void localClass.stop());
 
   const broadcast = (channel: string, payload: unknown) => win?.webContents.send(channel, payload);
   const live = new LiveSocket({
@@ -62,14 +82,130 @@ async function bootstrap() {
   // ---- IPC: chỉ những thao tác được liệt kê, mọi tham số đều được kiểm tra kiểu ----
   const str = (v: unknown, max = 2000) => (typeof v === 'string' && v.length <= max ? v : '');
 
-  ipcMain.handle('app:info', () => ({
+  const safe =
+    <A extends unknown[]>(fn: (...a: A) => unknown) =>
+    async (_e: Electron.IpcMainInvokeEvent, ...a: A) => {
+      try {
+        return { ok: true, data: await fn(...a) };
+      } catch (err) {
+        const message = err instanceof ZodError ? `Dữ liệu không hợp lệ: ${err.issues[0]?.path.join('.')} ${err.issues[0]?.message}` : (err as Error).message;
+        return { ok: false, error: { code: 'local_error', message } };
+      }
+    };
+  const appInfo = () => ({
     version: app.getVersion(),
     platform: process.platform,
     deviceName: device.name,
     deviceId: device.fingerprint.slice(0, 12),
     secureStorage: secure.available,
     serverUrl: api.serverUrl,
-  }));
+    mode: mode(),
+    machineCode: machineCode(device.fingerprint),
+    teacherName: localClass.teacherName,
+  });
+  ipcMain.handle('app:info', () => appInfo());
+
+  // ---- Chế độ dùng & lớp học trên máy này ----
+  /** Khởi động máy chủ nhúng (sau khi mã kích hoạt hợp lệ) và đăng nhập tài khoản giáo viên của máy. */
+  const startLocal = async () => {
+    if (mode() !== 'local') return { ok: false as const, error: { code: 'wrong_mode', message: 'Ứng dụng không ở chế độ lớp học trên máy này.' } };
+    if (guard.localState().status !== 'valid') return { ok: false as const, error: { code: 'license_required', message: 'Cần mã kích hoạt hợp lệ.' } };
+    try {
+      const c = await localClass.start();
+      api.localUrl = c.url;
+      if (!api.cachedUser || !api.hasRefreshToken || api.cachedUser.email !== c.email || api.cachedUser.fullName !== localClass.teacherName) {
+        const r = await api.login(c.email, c.password);
+        if (!r.ok) return { ok: false as const, error: ('error' in r && r.error) || { code: 'login_failed', message: 'Không đăng nhập được máy chủ lớp học.' } };
+      }
+      return { ok: true as const, data: { user: api.cachedUser, local: localClass.status() } };
+    } catch (err) {
+      return { ok: false as const, error: { code: 'local_start_failed', message: (err as Error).message } };
+    }
+  };
+  ipcMain.handle('mode:set', async (_e, m: unknown, teacherName: unknown) => {
+    if (m !== 'local' && m !== 'server') return { ok: false, message: 'Chế độ không hợp lệ.' };
+    if (m === 'local' && str(teacherName, 120).trim()) localClass.teacherName = str(teacherName, 120);
+    if (m !== mode()) {
+      live.stop();
+      // Phiên đăng nhập thuộc về máy chủ cũ: bỏ phiên (không gọi mạng), không xóa dữ liệu soạn thảo trên máy.
+      api.clearSession();
+      if (m === 'server') {
+        api.localUrl = null;
+        await localClass.stop();
+      }
+      db.set('app.mode', m);
+    }
+    broadcast('license:changed', guard.localState());
+    return { ok: true, info: appInfo() };
+  });
+  ipcMain.handle('local:start', () => startLocal());
+  ipcMain.handle('local:status', () => localClass.status());
+  ipcMain.handle('local:setAddress', (_e, address: unknown) => {
+    const a = str(address, 64);
+    if (a && !/^\d{1,3}(\.\d{1,3}){3}$/.test(a)) return localClass.status();
+    localClass.setPreferredAddress(a || null);
+    return localClass.status();
+  });
+  ipcMain.handle('local:setTeacherName', async (_e, name: unknown) => {
+    localClass.teacherName = str(name, 120);
+    return startLocal();
+  });
+  ipcMain.handle('local:firewallStatus', () => firewallStatus());
+  ipcMain.handle(
+    'local:allowFirewall',
+    safe(() => allowFirewall(process.env.PORTABLE_EXECUTABLE_FILE || process.execPath, localClass.status().port ?? localClass.port)),
+  );
+  ipcMain.handle('license:activateOffline', async (_e, code: unknown) => {
+    const r = guard.activateOffline(str(code, 8000));
+    if (r.ok) broadcast('license:changed', r.state);
+    return r;
+  });
+
+  // ---- Công cụ chủ sở hữu: tạo/mở khóa, cấp mã kích hoạt ngoại tuyến ----
+  ipcMain.handle('owner:status', () => owner.status());
+  ipcMain.handle(
+    'owner:create',
+    safe(async (passphrase: unknown) => {
+      const text = owner.create(str(passphrase, 200));
+      const r = await dialog.showSaveDialog(win!, {
+        title: 'Lưu tệp khóa chủ sở hữu (giữ bí mật, sao lưu ra USB)',
+        defaultPath: join(app.getPath('documents'), `edu-khoa-chu-so-huu-${owner.status().keyId}.json`),
+        filters: [{ name: 'Khóa chủ sở hữu EDU', extensions: ['json'] }],
+      });
+      if (r.canceled || !r.filePath) {
+        owner.lock();
+        throw new Error('Đã hủy: khóa chưa được lưu nên không được dùng. Hãy tạo lại và chọn nơi lưu.');
+      }
+      await writeFile(r.filePath, text, { mode: 0o600 });
+      return { ...owner.status(), savedPath: r.filePath };
+    }),
+  );
+  ipcMain.handle(
+    'owner:open',
+    safe(async (passphrase: unknown) => {
+      const r = await dialog.showOpenDialog(win!, { title: 'Mở tệp khóa chủ sở hữu', properties: ['openFile'], filters: [{ name: 'Khóa chủ sở hữu EDU', extensions: ['json'] }] });
+      if (r.canceled || !r.filePaths[0]) return null;
+      if ((await stat(r.filePaths[0])).size > 64 * 1024) throw new Error('Tệp không phải khóa chủ sở hữu EDU.');
+      return owner.open(await readFile(r.filePaths[0], 'utf8'), str(passphrase, 200));
+    }),
+  );
+  ipcMain.handle('owner:lock', () => {
+    owner.lock();
+    return owner.status();
+  });
+  ipcMain.handle('owner:issue', safe((input: unknown) => owner.issue(input)));
+  ipcMain.handle('owner:issued', () => owner.issued());
+  ipcMain.handle(
+    'owner:savePublicKey',
+    safe(async () => {
+      const pem = owner.status().publicKeyPem;
+      if (!pem) throw new Error('Chưa mở khóa chủ sở hữu.');
+      const r = await dialog.showSaveDialog(win!, { title: 'Lưu khóa công khai', defaultPath: join(app.getPath('documents'), 'license-public-keys.pem'), filters: [{ name: 'PEM', extensions: ['pem'] }] });
+      if (r.canceled || !r.filePath) return null;
+      await writeFile(r.filePath, pem);
+      return r.filePath;
+    }),
+  );
   ipcMain.handle('settings:setServerUrl', (_e, url: unknown) => {
     try {
       return { ok: true, url: api.setServerUrl(validateServerUrl(str(url))) };
@@ -124,16 +260,6 @@ async function bootstrap() {
 
   // ---- Nội dung cục bộ (offline): giáo án, ngân hàng câu hỏi, đọc tài liệu ----
   const store = new ContentStore(db);
-  const safe =
-    <A extends unknown[]>(fn: (...a: A) => unknown) =>
-    async (_e: Electron.IpcMainInvokeEvent, ...a: A) => {
-      try {
-        return { ok: true, data: await fn(...a) };
-      } catch (err) {
-        const message = err instanceof ZodError ? `Dữ liệu không hợp lệ: ${err.issues[0]?.path.join('.')} ${err.issues[0]?.message}` : (err as Error).message;
-        return { ok: false, error: { code: 'local_error', message } };
-      }
-    };
   ipcMain.handle(
     'docs:pickAndExtract',
     safe(async () => {
@@ -702,8 +828,24 @@ function createWindow() {
   win.on('closed', () => (win = null));
 }
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
+const selfTest = process.argv.find((a) => a === '--self-test-local-server' || a === '--self-test-firewall');
+if (selfTest) {
+  // Chế độ tự kiểm tra (CI): không mở cửa sổ, ghi kết quả JSON ra EDU_SELF_TEST_OUT (hoặc stdout) rồi thoát.
+  app
+    .whenReady()
+    .then(async () => {
+      const r =
+        selfTest === '--self-test-firewall'
+          ? await selfTestFirewall(process.env.PORTABLE_EXECUTABLE_FILE || process.execPath)
+          : await selfTestLocalServer(localResourcesDir);
+      await writeResult(process.env.EDU_SELF_TEST_OUT, r);
+      app.exit(r.ok ? 0 : 1);
+    })
+    .catch(async (err) => {
+      await writeResult(process.env.EDU_SELF_TEST_OUT, { ok: false, steps: [{ name: 'lỗi', ok: false, detail: String((err as Error)?.message ?? err) }] }).catch(() => undefined);
+      app.exit(1);
+    });
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {

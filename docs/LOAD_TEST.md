@@ -27,6 +27,16 @@ Máy chạy: 4 vCPU, 16 GB RAM. Máy chủ và học sinh giả lập chạy **t
 
 Kết luận: với 40–60 học sinh/lớp (yêu cầu đề ra), máy chủ đáp ứng dư. Trên phần cứng này, ở 180 học sinh đồng thời độ trễ vẫn dưới 120 ms.
 
+### Lớp học trên máy này (máy chủ nhúng PGlite, 18/12/2026)
+`pnpm test:load:local -- --students N --questions 8`: máy chủ nhúng giống trong ứng dụng Desktop, dữ liệu ghi đĩa; học sinh giả lập ở tiến trình khác.
+
+| Kịch bản | Vào lớp p95 | Thông báo WS p95 | Tải đề p95 | Nộp bài p95 / max | Lỗi | Số liệu | RSS |
+|---|---|---|---|---|---|---|---|
+| 45 học sinh × 8 câu | 165 ms | 96 ms | 82 ms | 10 ms / 17 ms | 0 / 1547 | 360 bài, 237 đúng: khớp | 509 → 554 MB |
+| 60 học sinh × 8 câu | 166 ms | 124 ms | 112 ms | 8 ms / 13 ms | 0 / 2042 | 480 bài, 301 đúng: khớp | 525 → 586 MB |
+
+PGlite chỉ có một kết nối (các truy vấn xếp hàng) nhưng vẫn dư cho một lớp. RSS gồm cả trình chạy TypeScript của phép thử. Giới hạn thực tế ở lớp học thường là bộ phát Wi-Fi (điện thoại phát Wi-Fi thường chỉ cho 10–15 máy).
+
 ## Lỗi phát hiện nhờ kiểm thử tải (đã sửa)
 Lần chạy đầu với 120 học sinh: **60 học sinh bị từ chối** (HTTP 429 "Quá nhiều lượt vào lớp từ mạng này").
 - Giới hạn vào lớp 120 lượt/phút/IP quá thấp, vì cả trường thường đi ra Internet qua **một IP NAT**.

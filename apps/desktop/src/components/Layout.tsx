@@ -1,7 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import {
   BarChart3, BookOpen, Calculator, FileDown, FileQuestion, GraduationCap, Home, KeyRound, LogOut, Moon, Package,
-  Presentation, Radio, ScanLine, Settings2, Sparkles, Sun, Users, Wifi, WifiOff,
+  Laptop, Presentation, Radio, ScanLine, Settings2, Sparkles, Sun, Users, Wifi, WifiOff,
 } from 'lucide-react';
 import { MODULES, type ModuleId } from '@edu/shared';
 import { useApp } from '../lib/app-context';
@@ -61,7 +61,9 @@ export function Layout() {
               <>
                 <Badge tone={license.payload.plan === 'trial' ? 'gold' : 'green'}>{planLabel[license.payload.plan]}</Badge>
                 <span className="text-slate-500">còn {daysLeft(license.payload.licenseExpiresAt)} ngày</span>
-                {license.online ? (
+                {info.mode === 'local' ? (
+                  <span className="flex items-center gap-1 text-navy-700 dark:text-gold-400"><Laptop className="h-4 w-4" /> Lớp học trên máy này</span>
+                ) : license.online ? (
                   <span className="flex items-center gap-1 text-emerald-600"><Wifi className="h-4 w-4" /> Trực tuyến</span>
                 ) : (
                   <span className="flex items-center gap-1 text-amber-600"><WifiOff className="h-4 w-4" /> Ngoại tuyến</span>
@@ -77,11 +79,13 @@ export function Layout() {
             </button>
             <div className="text-right text-sm leading-tight">
               <div className="font-semibold">{user.fullName}</div>
-              <div className="text-xs text-slate-500">{user.email}</div>
+              <div className="text-xs text-slate-500">{info.mode === 'local' ? 'Tài khoản trên máy này' : user.email}</div>
             </div>
-            <button className="btn-ghost px-2 py-1.5" onClick={() => void logout()} title="Đăng xuất" aria-label="Đăng xuất">
-              <LogOut className="h-4 w-4" />
-            </button>
+            {info.mode !== 'local' && (
+              <button className="btn-ghost px-2 py-1.5" onClick={() => void logout()} title="Đăng xuất" aria-label="Đăng xuất">
+                <LogOut className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </header>
         <main className="flex-1 overflow-y-auto p-6">

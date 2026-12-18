@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { NavLink } from 'react-router-dom';
 import { useApp } from '../lib/app-context';
 import { api, edu } from '../lib/bridge';
 import { Alert, Badge, PageHeader, Spinner } from '../components/ui';
@@ -10,7 +11,8 @@ import { AdminPanel } from './admin/AdminPanel';
 interface MyLicense { id: string; keyHint: string; plan: string; status: string; activatedAt: string | null; expiresAt: string | null; maxDevices: number; isExpired: boolean }
 
 export function LicensePage() {
-  const { user } = useApp();
+  const { user, info } = useApp();
+  if (info.mode === 'local') return <LocalLicense />;
   if (user.role === 'super_admin') {
     return (
       <div>
@@ -20,6 +22,79 @@ export function LicensePage() {
     );
   }
   return <TeacherLicense />;
+}
+
+/** Chế độ lớp học trên máy này: mã kích hoạt ngoại tuyến, gia hạn bằng mã mới, đổi tên hiển thị, đổi cách dùng. */
+function LocalLicense() {
+  const { license, setLicense, info, changeMode } = useApp();
+  const [code, setCode] = useState('');
+  const [name, setName] = useState(info.teacherName);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+
+  const renew = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await edu().activateOffline(code);
+      if (r.ok) {
+        setLicense(r.state);
+        setCode('');
+        setMsg({ kind: 'success', text: 'Đã cập nhật mã kích hoạt.' });
+      } else setMsg({ kind: 'error', text: r.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const saveName = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await edu().localClass.setTeacherName(name);
+      setMsg(r.ok ? { kind: 'success', text: 'Đã đổi tên hiển thị (học sinh thấy tên mới ở phiên sau).' } : { kind: 'error', text: r.error.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="max-w-4xl space-y-4">
+      <PageHeader title="Bản quyền · Lớp học trên máy này" />
+      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
+      <div className="card space-y-2 text-sm">
+        <div>Mã máy: <b className="font-mono" data-testid="machine-code">{info.machineCode}</b></div>
+        {license.status === 'valid' ? (
+          <div className="grid gap-1 sm:grid-cols-2">
+            <div>Gói: <b>{planLabel[license.payload.plan]}</b></div>
+            <div>Hết hạn: <b>{fmtDate(license.payload.licenseExpiresAt)}</b> ({daysLeft(license.payload.licenseExpiresAt)} ngày)</div>
+          </div>
+        ) : (
+          <Alert kind="error">{license.message}</Alert>
+        )}
+        <form onSubmit={renew} className="space-y-2 pt-2">
+          <label className="label" htmlFor="renew-code">Gia hạn: dán mã kích hoạt mới</label>
+          <textarea id="renew-code" className="input h-20 font-mono text-xs" placeholder="EDU1.…" value={code} onChange={(e) => setCode(e.target.value)} />
+          <button className="btn-primary" disabled={busy || code.trim().length < 20}>Cập nhật mã</button>
+        </form>
+      </div>
+      <form className="card flex flex-wrap items-end gap-2" onSubmit={saveName}>
+        <div className="flex-1">
+          <label className="label" htmlFor="tname">Tên hiển thị của giáo viên</label>
+          <input id="tname" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
+        </div>
+        <button className="btn-ghost border border-slate-300 dark:border-navy-700" disabled={busy}>Lưu tên</button>
+      </form>
+      <div className="card flex flex-wrap gap-2">
+        <button className="btn-ghost" onClick={changeMode}>Đổi cách dùng (máy chủ của trường)</button>
+        <NavLink className="btn-ghost" to="/owner-tools">Chủ sở hữu: cấp mã kích hoạt</NavLink>
+      </div>
+      <p className="text-xs text-slate-500">
+        Dữ liệu lớp học, bài làm của học sinh và API key AI chỉ lưu trên máy này (thư mục dữ liệu của ứng dụng). Mã kích hoạt kiểm tra bằng chữ ký số,
+        không cần Internet.
+      </p>
+    </div>
+  );
 }
 
 function TeacherLicense() {

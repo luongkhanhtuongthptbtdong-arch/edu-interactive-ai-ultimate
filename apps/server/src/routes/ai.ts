@@ -75,10 +75,10 @@ export function aiRouter(ctx: AppContext, ai: AiService) {
   return r;
 }
 
-/** API cấu hình AI — chỉ Super Admin. */
+/** API cấu hình AI — chỉ Super Admin. Chế độ máy này: chính giáo viên tự nhập API key của mình (trên máy của mình). */
 export function aiAdminRouter(ctx: AppContext, ai: AiService) {
   const r = Router();
-  r.use(requireAuth(ctx), requireRole('super_admin'));
+  r.use(requireAuth(ctx), ctx.config.LOCAL_MODE ? requireRole('super_admin', 'teacher') : requireRole('super_admin'));
 
   r.get(
     '/settings',

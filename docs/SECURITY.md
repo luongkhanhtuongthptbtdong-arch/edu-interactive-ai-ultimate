@@ -52,6 +52,12 @@ Sau khi chạy toàn bộ 7 bộ E2E, đã rà nhật ký máy chủ và dump CS
 | `semver` < 7.8.6 (ReDoS) | `electron-builder` | **Đã vá** bằng `overrides` trong `pnpm-workspace.yaml` |
 | `image-size` ≤ 2.0.2 | `pptxgenjs` | pptxgenjs bản Node gọi `require('sizeof')`, không dùng `image-size`; kiểm tra `dist-electron/main.cjs` **không chứa** mã image-size ⇒ không nằm trong ứng dụng |
 
+## 3b. Lớp học trên máy này (0.2.0)
+- Máy chủ nhúng nghe trên mạng nội bộ nhưng **chỉ** phục vụ trang `/join`, `/api/play/*`, `/api/health` và WebSocket học sinh cho máy khác; mọi API giáo viên trả 403 nếu không đến từ 127.0.0.1 (test + E2E). Không có tài khoản Super Admin, tắt tự đăng ký, không mount API bản quyền/quản trị.
+- Bí mật của máy chủ nhúng (khóa ký phiên, khóa mã hóa API key AI, mật khẩu tài khoản giáo viên của máy) sinh ngẫu nhiên, lưu bằng `safeStorage` (Windows DPAPI); không gửi sang giao diện. Nếu hệ điều hành không có kho mã hóa (một số Linux), lưu tệp quyền 0600.
+- Mã kích hoạt ngoại tuyến: lease Ed25519 gắn Mã máy, kiểm chữ ký bằng khóa công khai nhúng; phát hiện chỉnh lùi đồng hồ. Khóa riêng của chủ sở hữu chỉ ở tệp do chủ sở hữu giữ, mã hóa scrypt (N=2^17, r=8) + AES-256-GCM; chỉ giải mã vào bộ nhớ khi nhập đúng mật khẩu. Biến `EDU_EXTRA_PUBLIC_KEYS_FILE` (thêm khóa tin cậy cho E2E) **bị bỏ qua trong bản đóng gói**.
+- Rủi ro chấp nhận: mã ngoại tuyến không thu hồi được trước hạn; Mã máy dựa trên MachineGuid của Windows (cài lại Windows ⇒ cần mã mới; người có quyền quản trị có thể sửa MachineGuid để sao chép mã sang máy khác — không chống sao chép tuyệt đối); lưu lượng HTTP trong mạng nội bộ không mã hóa (mã học sinh/bài làm có thể bị nghe lén bởi máy cùng Wi-Fi).
+
 ## 4. Chưa kiểm chứng / rủi ro còn lại
 1. **Chưa có kiểm thử xâm nhập (pentest) độc lập**. Rà soát này do nhóm phát triển tự làm bằng test tự động và đọc mã.
 2. **Bộ cài chưa được ký số Authenticode** (không có chứng chỉ). Windows SmartScreen sẽ cảnh báo, và không phát hiện được EXE bị sửa. Đặt `CSC_LINK`/`CSC_KEY_PASSWORD` khi build.

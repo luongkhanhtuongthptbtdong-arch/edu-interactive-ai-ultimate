@@ -2,7 +2,7 @@
   "name": "edu-interactive-ai-ultimate",
   "private": true,
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "EDU INTERACTIVE AI ULTIMATE - nền tảng AI tương tác cho giáo viên phổ thông",
   "packageManager": "pnpm@10.28.0",
   "engines": {
@@ -28,7 +28,9 @@
     "test:e2e:addin": "node tests/e2e/addin.e2e.cjs",
     "test:load": "node tests/load/live-load.mjs",
     "test:packaging:win": "python3 tests/packaging/verify-win-installer.py apps/desktop/release",
-    "release": "bash scripts/release.sh"
+    "release": "bash scripts/release.sh",
+    "test:load:local": "tsx tests/load/local-load.ts",
+    "test:e2e:local": "xvfb-run -a node tests/e2e/local-classroom.e2e.cjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

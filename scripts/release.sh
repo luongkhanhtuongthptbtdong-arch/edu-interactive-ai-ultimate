@@ -57,7 +57,7 @@ EDU INTERACTIVE AI ULTIMATE — máy chủ $VERSION (commit $COMMIT)
 Yêu cầu: Linux x64, Node.js >= 20.19 (khuyến nghị 22), PostgreSQL 14+, tên miền + HTTPS khi ra Internet.
 
   cd server
-  npm ci --omit=dev                     # cài thư viện (argon2 cần tải bản dựng sẵn hoặc có g++/make)
+  npm ci --omit=dev                     # cài thư viện (JavaScript/WebAssembly thuần, không cần biên dịch)
   cp .env.example .env                  # điền DATABASE_URL, JWT_SECRET, khóa ký bản quyền, AI_KEYS_ENCRYPTION_KEY, PUBLIC_BASE_URL
   npm run migrate                       # (máy chủ cũng tự migrate khi khởi động)
   SUPER_ADMIN_EMAIL=... SUPER_ADMIN_PASSWORD=... npm run create-super-admin

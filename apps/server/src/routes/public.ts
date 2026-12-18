@@ -21,7 +21,7 @@ export function publicRouter(ctx: AppContext) {
       } catch {
         db = false;
       }
-      res.status(db ? 200 : 503).json({ ok: db, service: 'edu-interactive-server', version: process.env.npm_package_version ?? '0.1.0', db, time: new Date().toISOString() });
+      res.status(db ? 200 : 503).json({ ok: db, service: 'edu-interactive-server', version: process.env.npm_package_version ?? '0.2.0', db, time: new Date().toISOString() });
     }),
   );
   /** Ứng dụng desktop kiểm tra cập nhật. */

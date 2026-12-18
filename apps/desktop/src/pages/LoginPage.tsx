@@ -5,7 +5,7 @@ import { edu, type AppInfo } from '../lib/bridge';
 import { Alert, Spinner } from '../components/ui';
 import { ServerSettings } from '../components/ServerSettings';
 
-export function LoginPage({ info, onInfo, onLoggedIn }: { info: AppInfo; onInfo: (i: AppInfo) => void; onLoggedIn: (u: PublicUser) => void }) {
+export function LoginPage({ info, onInfo, onLoggedIn, onChangeMode }: { info: AppInfo; onInfo: (i: AppInfo) => void; onLoggedIn: (u: PublicUser) => void; onChangeMode: () => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -80,6 +80,9 @@ export function LoginPage({ info, onInfo, onLoggedIn }: { info: AppInfo; onInfo:
             {showServer ? 'Ẩn cấu hình máy chủ' : `Máy chủ: ${info.serverUrl} (thay đổi)`}
           </button>
           {showServer && <div className="mt-3"><ServerSettings info={info} onInfo={onInfo} /></div>}
+          <div className="mt-3">
+            <button className="text-sm text-slate-500 hover:underline" onClick={onChangeMode}>Không có máy chủ? Dùng lớp học ngay trên máy này</button>
+          </div>
           {!info.secureStorage && (
             <div className="mt-3"><Alert kind="warn">Hệ điều hành không hỗ trợ lưu trữ mã hóa: bạn sẽ phải đăng nhập lại mỗi lần mở ứng dụng.</Alert></div>
           )}

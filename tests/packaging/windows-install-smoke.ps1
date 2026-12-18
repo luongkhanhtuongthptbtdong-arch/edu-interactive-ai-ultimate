@@ -29,6 +29,32 @@ $uninst = Get-ChildItem $dir -Filter "Uninstall*.exe" | Select-Object -First 1
 Check ($null -ne $uninst) "có trình gỡ cài đặt"
 $reg = Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall" | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq "EDU INTERACTIVE AI ULTIMATE" }
 Check ($null -ne $reg) "đã đăng ký trong Apps & features (HKCU)"
+foreach ($f in @("resources/pglite/pglite.wasm", "resources/pglite/initdb.wasm", "resources/pglite/pglite.data", "resources/pglite/pgcrypto.tar.gz", "resources/migrations/001_foundation.sql", "resources/student-web/index.html")) {
+  Check (Test-Path (Join-Path $dir $f)) "có $f (lớp học trên máy này)"
+}
+
+# 1b. Lớp học trên máy này: chạy máy chủ nhúng bằng ĐÚNG các tệp đã cài (CSDL WASM, migrations, trang học sinh),
+# giả lập giáo viên tạo phiên + học sinh vào lớp qua địa chỉ mạng của máy + dữ liệu còn sau khi mở lại.
+function SelfTest($flag, $name) {
+  $out = Join-Path $env:TEMP "edu-selftest-$name.json"
+  Remove-Item $out -ErrorAction SilentlyContinue
+  $env:EDU_SELF_TEST_OUT = $out
+  $env:EDU_USER_DATA_DIR = Join-Path $env:TEMP "edu-selftest-userdata"
+  $st = Start-Process -FilePath (Join-Path $dir $exeName) -ArgumentList $flag -Wait -PassThru
+  Remove-Item Env:EDU_SELF_TEST_OUT, Env:EDU_USER_DATA_DIR
+  if (Test-Path $out) {
+    $r = Get-Content $out -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($s in $r.steps) { Check ([bool]$s.ok) "[$name] $($s.name) ($($s.detail))" }
+  } else { Check $false "[$name] không có tệp kết quả" }
+  Check ($st.ExitCode -eq 0) "[$name] mã thoát 0 (thực tế $($st.ExitCode))"
+}
+SelfTest "--self-test-local-server" "lop-hoc-tren-may"
+# Nút "Cho phép học sinh kết nối": thêm quy tắc tường lửa (runner CI là quản trị viên, không có hộp thoại UAC).
+SelfTest "--self-test-firewall" "tuong-lua"
+$rule = netsh advfirewall firewall show rule name="EDU INTERACTIVE - Lop hoc tren may nay" verbose | Out-String
+Check ($rule -match "8787") "quy tắc tường lửa mở cổng TCP 8787"
+Check ($rule -match [regex]::Escape($exeName)) "quy tắc tường lửa cho chương trình đã cài"
+netsh advfirewall firewall delete rule name="EDU INTERACTIVE - Lop hoc tren may nay" | Out-Null
 
 # 2. Mở ứng dụng: tiến trình phải còn sống sau 15 giây (không crash khi khởi động)
 $app = Start-Process -FilePath (Join-Path $dir $exeName) -PassThru

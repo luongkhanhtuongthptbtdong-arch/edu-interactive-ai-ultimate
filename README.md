@@ -7,6 +7,13 @@ Nền tảng AI tương tác dành cho giáo viên phổ thông — ứng dụng
 > **Chưa thử trên môi trường thật**: dùng thử bằng tay trên Windows 10/11 (cài/gỡ đã kiểm thử tự động trên Windows Server trong CI), Microsoft Word/PowerPoint thật (add-in mới kiểm thử với Office.js giả lập), OpenAI/Gemini thật (chưa có API key), điện thoại học sinh qua Wi-Fi trường.
 > Chi tiết và bằng chứng: [PROJECT_STATUS.md](PROJECT_STATUS.md). Ứng dụng hiển thị trung thực trạng thái, không có nút giả.
 
+## Dùng ngay — không cần máy chủ
+
+**Giáo viên chỉ cần ứng dụng:** chọn *Dùng ngay trên máy này*, dán mã kích hoạt, tạo phiên. Học sinh bắt cùng Wi-Fi với laptop và quét QR là vào làm bài.
+Hướng dẫn 1 trang (gồm phần chủ sở hữu cấp mã): **[docs/GIAO_VIEN_LOP_HOC.md](docs/GIAO_VIEN_LOP_HOC.md)**.
+
+Máy chủ riêng ([docs/VPS_SETUP.md](docs/VPS_SETUP.md)) chỉ cần khi muốn học sinh làm bài từ nhà qua Internet, quản lý bản quyền tập trung (thu hồi tức thì) hoặc dùng PowerPoint Add-in.
+
 ## Cấu trúc
 
 ```

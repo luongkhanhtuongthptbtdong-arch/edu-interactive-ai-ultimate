@@ -20,8 +20,9 @@ interface Usage {
 const PROVIDER_LABEL: Record<Provider, string> = { openai: 'OpenAI (GPT)', gemini: 'Google Gemini' };
 
 export function AiSettingsPage() {
-  const { user } = useApp();
-  return user.role === 'super_admin' ? <OwnerAiSettings /> : <TeacherAiStatus />;
+  const { user, info } = useApp();
+  // Chế độ trên máy này: giáo viên tự nhập API key của mình; key được mã hóa trong CSDL trên máy, không gửi đi đâu ngoài nhà cung cấp AI.
+  return user.role === 'super_admin' || info.mode === 'local' ? <OwnerAiSettings local={info.mode === 'local'} /> : <TeacherAiStatus />;
 }
 
 export function useAiStatus() {
@@ -52,7 +53,7 @@ function TeacherAiStatus() {
   );
 }
 
-function OwnerAiSettings() {
+function OwnerAiSettings({ local = false }: { local?: boolean }) {
   const [s, setS] = useState<Settings | null>(null);
   const [keys, setKeys] = useState<Record<Provider, KeyInfo> | null>(null);
   const [enc, setEnc] = useState(true);
@@ -101,7 +102,12 @@ function OwnerAiSettings() {
 
   return (
     <div className="max-w-5xl space-y-4">
-      <PageHeader title="Cài đặt AI" subtitle="AI Gateway phía máy chủ — API key được mã hóa AES-256-GCM, không bao giờ gửi tới ứng dụng giáo viên/học sinh." />
+      <PageHeader
+        title="Cài đặt AI"
+        subtitle={local
+          ? 'Lớp học trên máy này: API key của thầy/cô được mã hóa AES-256-GCM và chỉ lưu trên máy này; học sinh không bao giờ thấy.'
+          : 'AI Gateway phía máy chủ — API key được mã hóa AES-256-GCM, không bao giờ gửi tới ứng dụng giáo viên/học sinh.'}
+      />
       {!enc && <Alert kind="error">Máy chủ chưa đặt biến môi trường <code>AI_KEYS_ENCRYPTION_KEY</code> nên chưa thể lưu API key. Xem docs/DEPLOYMENT.md.</Alert>}
       <Alert kind="info">API key phải lấy từ trang nhà phát triển của nhà cung cấp (OpenAI Platform hoặc Google AI Studio) và có phát sinh chi phí theo lượng dùng. Tài khoản ChatGPT Plus / Gemini Advanced <b>không</b> cung cấp API key.</Alert>
       <div className="grid gap-4 md:grid-cols-2">

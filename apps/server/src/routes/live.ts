@@ -71,7 +71,7 @@ interface RespRow {
 const num = (v: string | null) => (v === null ? null : Number(v));
 
 function joinUrl(ctx: AppContext, req: Request, code: string) {
-  const base = ctx.config.PUBLIC_BASE_URL ?? `${req.protocol}://${req.get('host')}`;
+  const base = ctx.publicBaseUrl?.() ?? ctx.config.PUBLIC_BASE_URL ?? `${req.protocol}://${req.get('host')}`;
   return `${base.replace(/\/+$/, '')}/join/?code=${code}`;
 }
 
@@ -130,7 +130,7 @@ async function sessionDetail(ctx: AppContext, req: Request, s: SessionRow) {
     title: s.title,
     joinCode: s.join_code,
     joinUrl: joinUrl(ctx, req, s.join_code),
-    publicBaseUrlConfigured: !!ctx.config.PUBLIC_BASE_URL,
+    publicBaseUrlConfigured: !!(ctx.publicBaseUrl?.() ?? ctx.config.PUBLIC_BASE_URL),
     mode: s.mode,
     status: s.status,
     classId: s.class_id,

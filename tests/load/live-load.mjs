@@ -44,7 +44,7 @@ async function http(method, path, body, headers = {}, bucket) {
 
 function serverRss() {
   try {
-    const pid = execFileSync('pgrep', ['-f', 'node --env-file=.env dist/index.js'], { encoding: 'utf8' }).trim().split('\n')[0];
+    const pid = process.env.LOAD_SERVER_PID || execFileSync('pgrep', ['-f', 'node --env-file=.env dist/index.js'], { encoding: 'utf8' }).trim().split('\n')[0];
     const kb = Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))[1]);
     return Math.round(kb / 1024);
   } catch {
@@ -60,14 +60,21 @@ const pct = (a, p) => {
 const fmt = (a) => (a.length ? `n=${a.length} p50=${pct(a, 50).toFixed(0)}ms p95=${pct(a, 95).toFixed(0)}ms p99=${pct(a, 99).toFixed(0)}ms max=${Math.max(...a).toFixed(0)}ms` : 'n=0');
 
 // ---- Chuẩn bị giáo viên + phiên ----
-const admin = await http('POST', '/api/auth/login', ADMIN);
-if (!admin) throw new Error('Không đăng nhập được Super Admin: ' + errors.join('; '));
-const A = { authorization: `Bearer ${admin.accessToken}` };
-const lic = await http('POST', '/api/admin/licenses', { plan: 'standard', durationDays: 30, maxDevices: 1, note: 'load test' }, A);
-const tEmail = `gv.load.${Date.now()}@edu.local`;
-const reg = await http('POST', '/api/auth/register', { email: tEmail, password: 'GiaoVien2026', fullName: 'Giáo viên kiểm thử tải' });
+let reg;
+if (process.env.LOAD_TEACHER_EMAIL) {
+  // Lớp học trên máy này (tests/load/local-load.mjs): tài khoản giáo viên của máy, không có Super Admin/mã bản quyền.
+  reg = await http('POST', '/api/auth/login', { email: process.env.LOAD_TEACHER_EMAIL, password: process.env.LOAD_TEACHER_PASSWORD });
+  if (!reg) throw new Error('Không đăng nhập được giáo viên: ' + errors.join('; '));
+} else {
+  const admin = await http('POST', '/api/auth/login', ADMIN);
+  if (!admin) throw new Error('Không đăng nhập được Super Admin: ' + errors.join('; '));
+  const A = { authorization: `Bearer ${admin.accessToken}` };
+  const lic = await http('POST', '/api/admin/licenses', { plan: 'standard', durationDays: 30, maxDevices: 1, note: 'load test' }, A);
+  const tEmail = `gv.load.${Date.now()}@edu.local`;
+  reg = await http('POST', '/api/auth/register', { email: tEmail, password: 'GiaoVien2026', fullName: 'Giáo viên kiểm thử tải' });
+  await http('POST', '/api/licenses/activate', { licenseKey: lic.created[0].key, device: { fingerprint: 'f'.repeat(64), name: 'LOAD', platform: 'linux', appVersion: '0.1.0' } }, { authorization: `Bearer ${reg.accessToken}` });
+}
 const T = { authorization: `Bearer ${reg.accessToken}` };
-await http('POST', '/api/licenses/activate', { licenseKey: lic.created[0].key, device: { fingerprint: 'f'.repeat(64), name: 'LOAD', platform: 'linux', appVersion: '0.1.0' } }, T);
 
 // Câu hỏi: xen kẽ trắc nghiệm (đáp án B) và trả lời ngắn (đáp án "12").
 const questions = Array.from({ length: Q }, (_, i) =>

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import express from 'express';
+import express, { type RequestHandler } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
@@ -33,6 +33,19 @@ export function resolveAddinDir(configured?: string): string | null {
   return existsSync(path.join(dir, 'index.html')) ? dir : null;
 }
 
+const LOOPBACK = /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/;
+/** API học sinh được mở cho mạng nội bộ; mọi API khác chỉ cho chính máy giáo viên. */
+const STUDENT_API = /^\/api\/(play\/|health$)/;
+
+/**
+ * Chế độ lớp học trên máy này: điện thoại học sinh cùng mạng Wi-Fi chỉ được dùng trang /join, API /api/play và
+ * WebSocket học sinh. Đăng nhập, quản lý lớp, AI, cấu hình... chỉ nhận yêu cầu từ chính laptop (127.0.0.1).
+ */
+const localOnlyGuard: RequestHandler = (req, res, next) => {
+  if (!req.path.startsWith('/api/') || STUDENT_API.test(req.path) || LOOPBACK.test(req.socket.remoteAddress ?? '')) return next();
+  res.status(403).json({ error: { code: 'teacher_only', message: 'Chức năng này chỉ dùng trên máy của giáo viên.' } });
+};
+
 export function createApp(ctx: AppContext) {
   const app = express();
   app.disable('x-powered-by');
@@ -45,6 +58,7 @@ export function createApp(ctx: AppContext) {
       credentials: false,
     }),
   );
+  if (ctx.config.LOCAL_MODE) app.use(localOnlyGuard);
   const json = express.json({ limit: '1mb' });
   // /api/ai/image-problem tự phân tích thân (tối đa 12 MB) sau bước xác thực, tránh nhận ảnh lớn từ người chưa đăng nhập.
   app.use((req, res, next) => (req.path === '/api/ai/image-problem' ? next() : json(req, res, next)));
@@ -73,11 +87,12 @@ export function createApp(ctx: AppContext) {
   const licenses = new LicenseService(ctx.db, ctx.signer, ctx.config.LICENSE_OFFLINE_GRACE_DAYS);
   app.use('/api', publicRouter(ctx));
   app.use('/api/auth', authRouter(ctx));
-  app.use('/api/licenses', licensesRouter(ctx, licenses));
+  // Chế độ máy này không có Super Admin và không cấp/kiểm tra bản quyền qua máy chủ (ứng dụng tự kiểm tra mã kích hoạt).
+  if (!ctx.config.LOCAL_MODE) app.use('/api/licenses', licensesRouter(ctx, licenses));
   const ai = new AiService(ctx);
   app.use('/api/ai', aiRouter(ctx, ai));
   app.use('/api/admin/ai', aiAdminRouter(ctx, ai));
-  app.use('/api/admin', adminRouter(ctx, licenses));
+  if (!ctx.config.LOCAL_MODE) app.use('/api/admin', adminRouter(ctx, licenses));
   app.use('/api/classes', classesRouter(ctx));
   app.use('/api/live', liveTeacherRouter(ctx));
   app.use('/api/play', liveStudentRouter(ctx));

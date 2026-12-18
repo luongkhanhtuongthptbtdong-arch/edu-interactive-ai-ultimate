@@ -9,6 +9,11 @@
     "typecheck": "tsc -p tsconfig.json",
     "migrate": "tsx src/cli-migrate.ts"
   },
-  "dependencies": { "pg": "^8.23.1" },
-  "devDependencies": { "@types/pg": "^8.15.0" }
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.15.0"
+  }
 }

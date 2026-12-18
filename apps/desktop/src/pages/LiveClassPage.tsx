@@ -12,6 +12,8 @@ import { QuestionView } from '../components/QuestionView';
 import { BarList } from '../components/BarList';
 import { BankBrowser } from '../components/BankBrowser';
 import { fmtDate } from '../lib/format';
+import { useApp } from '../lib/app-context';
+import { LocalClassPanel } from '../components/LocalClassPanel';
 
 type View = { kind: 'list' } | { kind: 'create' } | { kind: 'control'; id: string };
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000).replace('.', ',');
@@ -222,6 +224,7 @@ function useQr(url: string | null) {
 const isLocalUrl = (u: string) => /^https?:\/\/(localhost|127\.|\[::1\])/.test(u);
 
 function Control({ id, onBack }: { id: string; onBack: () => void }) {
+  const { info } = useApp();
   const [d, setD] = useState<SessionDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -335,7 +338,8 @@ function Control({ id, onBack }: { id: string; onBack: () => void }) {
             </div>
           </div>
           <button className="btn-accent ml-auto" onClick={() => setProjector(true)}><Maximize2 className="h-4 w-4" /> Chiếu lên màn hình</button>
-          {isLocalUrl(d.joinUrl) && (
+          {info.mode === 'local' && <LocalClassPanel onChanged={() => void load()} />}
+          {info.mode !== 'local' && isLocalUrl(d.joinUrl) && (
             <div className="w-full">
               <Alert kind="warn">
                 Địa chỉ trên là <b>localhost</b> — điện thoại học sinh không mở được. Quản trị máy chủ cần đặt <code>PUBLIC_BASE_URL</code> (địa chỉ IP mạng LAN hoặc tên miền HTTPS của máy chủ),

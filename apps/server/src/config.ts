@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 
@@ -41,6 +42,11 @@ const envSchema = z.object({
   RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).max(1000000).default(300),
   /** Số lượt vào lớp mỗi phút từ một IP (cả trường thường chung một IP NAT). */
   LIVE_JOIN_LIMIT_PER_IP: z.coerce.number().int().min(1).max(1000000).default(400),
+  /**
+   * Chế độ lớp học trên máy giáo viên (máy chủ nhúng trong ứng dụng Desktop, một giáo viên duy nhất):
+   * bản quyền đã được ứng dụng kiểm tra ngoại tuyến bằng chữ ký; không có Super Admin, không cấp mã bản quyền qua máy chủ.
+   */
+  LOCAL_MODE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   TLS_CERT_FILE: z.string().optional(),
   TLS_KEY_FILE: z.string().optional(),
 });
@@ -58,6 +64,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const c = parsed.data;
   let pem = c.LICENSE_SIGNING_PRIVATE_KEY?.replace(/\\n/g, '\n');
   if (!pem && c.LICENSE_SIGNING_PRIVATE_KEY_FILE) pem = readFileSync(c.LICENSE_SIGNING_PRIVATE_KEY_FILE, 'utf8');
+  // Chế độ máy này không ký bản quyền: dùng khóa tạm sinh ngẫu nhiên, không lưu, chỉ để khởi tạo đối tượng.
+  if (!pem && c.LOCAL_MODE) pem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
   if (!pem) throw new Error('Thiếu khóa ký bản quyền: đặt LICENSE_SIGNING_PRIVATE_KEY_FILE (chạy `pnpm keys:generate`).');
   return {
     ...c,

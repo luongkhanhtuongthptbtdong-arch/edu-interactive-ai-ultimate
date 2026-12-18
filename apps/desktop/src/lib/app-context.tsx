@@ -10,6 +10,8 @@ export interface AppCtx {
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   logout: () => Promise<void>;
+  /** Mở lại màn hình chọn cách dùng (trên máy này / máy chủ của trường). */
+  changeMode: () => void;
 }
 
 export const AppContext = createContext<AppCtx | null>(null);

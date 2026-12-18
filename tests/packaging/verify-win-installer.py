@@ -95,6 +95,14 @@ for rel in [
     "export/scorm/assets/player.js",
     "export/scorm/schemas/scorm12/imscp_rootv1p1p2.xsd",
     "export/scorm/schemas/scorm2004/imscp_v1p1.xsd",
+    # Lớp học trên máy này: PostgreSQL WASM + lược đồ CSDL + trang học sinh
+    "pglite/pglite.wasm",
+    "pglite/initdb.wasm",
+    "pglite/pglite.data",
+    "pglite/pgcrypto.tar.gz",
+    "migrations/001_foundation.sql",
+    "migrations/003_classroom.sql",
+    "student-web/index.html",
 ]:
     check(os.path.isfile(os.path.join(res, rel)), f"có resources/{rel}")
 with open(os.path.join(res, "license-public-keys.pem"), encoding="utf8") as f:

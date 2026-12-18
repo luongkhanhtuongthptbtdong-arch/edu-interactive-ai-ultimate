@@ -18,7 +18,20 @@ export interface AppInfo {
   deviceId: string;
   secureStorage: boolean;
   serverUrl: string;
+  /** 'local' = lớp học chạy trên máy này; 'server' = máy chủ của trường; null = chưa chọn. */
+  mode: 'local' | 'server' | null;
+  /** Mã máy để xin mã kích hoạt (chế độ trên máy này). */
+  machineCode: string;
+  teacherName: string;
 }
+
+export interface LanAddress { name: string; address: string; kind: 'wifi' | 'ethernet' | 'hotspot' | 'other'; score: number }
+export interface LocalStatus {
+  running: boolean; port: number | null; studentBaseUrl: string | null; addresses: LanAddress[]; preferredAddress: string | null; error: string | null;
+}
+export interface FirewallStatus { applicable: boolean; allowed: boolean }
+export interface OwnerStatus { unlocked: boolean; keyId: string | null; fingerprint: string | null; publicKeyPem: string | null; trustedByThisBuild: boolean }
+export interface IssuedCode { id: string; issuedAt: string; machineCode: string; teacher: string; plan: 'trial' | 'standard' | 'pro'; expiresAt: string; keyId: string }
 
 export interface ScormRequest {
   version: '1.2' | '2004'; title: string; description: string; deckId: string | null; questionIds: string[];
@@ -136,6 +149,25 @@ export interface EduBridge {
   licenseState(): Promise<LicenseState>;
   licenseCheckIn(): Promise<LicenseState>;
   activateLicense(key: string): Promise<ApiResult<LicenseState>>;
+  activateOffline(code: string): Promise<{ ok: true; state: LicenseState } | { ok: false; message: string }>;
+  setMode(mode: 'local' | 'server', teacherName?: string): Promise<{ ok: boolean; info?: AppInfo; message?: string }>;
+  localClass: {
+    start(): Promise<Local<{ user: PublicUser | null; local: LocalStatus }>>;
+    status(): Promise<LocalStatus>;
+    setAddress(address: string | null): Promise<LocalStatus>;
+    setTeacherName(name: string): Promise<Local<{ user: PublicUser | null; local: LocalStatus }>>;
+    firewallStatus(): Promise<FirewallStatus>;
+    allowFirewall(): Promise<Local<FirewallStatus>>;
+  };
+  owner: {
+    status(): Promise<OwnerStatus>;
+    create(passphrase: string): Promise<Local<OwnerStatus & { savedPath: string }>>;
+    open(passphrase: string): Promise<Local<OwnerStatus | null>>;
+    lock(): Promise<OwnerStatus>;
+    issue(input: { machineCode: string; teacher: string; plan: 'trial' | 'standard' | 'pro'; days: number }): Promise<Local<{ code: string; record: IssuedCode; trustedByThisBuild: boolean }>>;
+    issued(): Promise<IssuedCode[]>;
+    savePublicKey(): Promise<Local<string | null>>;
+  };
   getPref<T = unknown>(key: string): Promise<T | null>;
   setPref(key: string, value: unknown): Promise<boolean>;
   openExternal(url: string): Promise<boolean>;

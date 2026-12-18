@@ -4,6 +4,7 @@ dist-electron/
 release/
 ocr-dist/
 export-dist/
+local-dist/
 out/
 coverage/
 *.log

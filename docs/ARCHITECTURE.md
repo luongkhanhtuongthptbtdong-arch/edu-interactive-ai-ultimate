@@ -53,7 +53,7 @@ Xem [LICENSING.md](LICENSING.md) và rà soát bảo mật tổng thể [SECURIT
 |---|---|
 | Desktop | Electron 45, React 19, React Router 7, Tailwind CSS 4, Vite 8, lucide-react |
 | CSDL cục bộ | SQLite qua sql.js (WASM — không cần biên dịch native cho Windows) |
-| Server | Node.js 22, Express 5, zod 4, jose (JWT HS256), argon2 (Argon2id), helmet, express-rate-limit, pg |
+| Server | Node.js 22, Express 5, zod 4, jose (JWT HS256), hash-wasm (Argon2id, WebAssembly), helmet, express-rate-limit, pg |
 | CSDL máy chủ | PostgreSQL 16, migration SQL thuần có advisory lock |
 | Mật mã bản quyền | Ed25519 (node:crypto) |
 | Kiểm thử | Vitest + Supertest (PostgreSQL thật), Playwright điều khiển Electron |

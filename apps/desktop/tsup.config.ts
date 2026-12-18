@@ -19,6 +19,8 @@ export default defineConfig([
     external: ['electron'],
     // Gộp mã workspace, sql.js và tesseract.js vào bundle để bản đóng gói không phụ thuộc node_modules của monorepo.
     noExternal: [/^@edu\//, 'sql.js', 'tesseract.js', 'pptxgenjs'],
+    // Mã máy chủ nhúng (ESM) dùng import.meta.url: cần shim khi gộp thành CommonJS.
+    shims: true,
     clean: true,
     sourcemap: false,
     // Địa chỉ máy chủ của trường gắn vào bản build (CI: biến EDU_DEFAULT_SERVER_URL). Phải là HTTPS nếu không phải mạng nội bộ.

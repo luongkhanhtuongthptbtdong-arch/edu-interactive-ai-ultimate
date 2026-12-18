@@ -39,8 +39,11 @@ export class ApiClient {
 
   constructor(private db: LocalDb, private secure: SecureStore) {}
 
+  /** Chế độ lớp học trên máy này: địa chỉ máy chủ nhúng (http://127.0.0.1:<cổng>), ưu tiên hơn cấu hình. */
+  localUrl: string | null = null;
+
   get serverUrl(): string {
-    return this.db.get<string>('serverUrl') ?? DEFAULT_SERVER_URL;
+    return this.localUrl ?? this.db.get<string>('serverUrl') ?? DEFAULT_SERVER_URL;
   }
   setServerUrl(url: string) {
     const v = validateServerUrl(url);
