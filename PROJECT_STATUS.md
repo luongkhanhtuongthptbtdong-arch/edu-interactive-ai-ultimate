@@ -196,7 +196,7 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 | Hồi quy toàn bộ | ✅ | build/typecheck/lint sạch; **169/169** test (22 tệp); E2E desktop 12, ai 7, phase3 11, phase4 9, phase5 9, phase6 13 (4 Desktop + 9 Moodle), addin 8: tất cả đạt |
 
 **Lỗi phát hiện và đã sửa trong Giai đoạn 7:**
-- Chỉ lộ ra trên CI GitHub Actions: (1) test SCORM dùng `playwright` vốn chỉ cài sẵn toàn máy trong môi trường phát triển ⇒ khai báo devDependency + CI cài Chromium/xmllint; (2) libxml2 mới (Ubuntu 24.04) từ chối hai lỗi trong lược đồ IMS SCORM 1.2 chính thức ⇒ test sửa bản sao tạm `ims_xml.xsd`, không nhập `imsmd` (gói vẫn chứa lược đồ gốc); (3) 7-Zip trên Windows liệt kê đường dẫn bằng `\\` ⇒ chuẩn hóa trong `verify-win-installer.py`.
+- Chỉ lộ ra trên CI GitHub Actions: (1) test SCORM dùng `playwright` vốn chỉ cài sẵn toàn máy trong môi trường phát triển ⇒ khai báo devDependency + CI cài Chromium/xmllint; (2) libxml2 mới (Ubuntu 24.04) từ chối hai lỗi trong lược đồ IMS SCORM 1.2 chính thức ⇒ test sửa bản sao tạm `ims_xml.xsd`, không nhập `imsmd` (gói vẫn chứa lược đồ gốc); (3) 7-Zip trên Windows liệt kê đường dẫn bằng `\` ⇒ chuẩn hóa trong `verify-win-installer.py`.
 - Giới hạn tốc độ quá chặt với trường dùng chung IP NAT (xem bảng).
 - electron-builder dừng sau khi tạo bộ cài vì cấu hình publish (`Cannot read properties of null (reading 'channel')`) ⇒ đặt `publish: null`, vì ứng dụng kiểm tra cập nhật qua API máy chủ, không dùng electron-updater.
 - `verify-win-installer.py` chỉ tìm `7z` trong PATH và đọc đầu ra theo bảng mã hệ thống ⇒ thêm đường dẫn 7-Zip mặc định của Windows và đọc UTF-8 (để chạy được trên CI Windows).
