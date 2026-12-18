@@ -19,6 +19,10 @@ jobs:
       ADMIN_PASSWORD: CiOwnerPass2026
     steps:
       - uses: actions/checkout@v4
+      - name: Gỡ Node.js có sẵn của máy CI (VPS mới không có — để kiểm thử bước tải Node từ nodejs.org)
+        run: |
+          sudo rm -f /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+          ! test -e /usr/local/bin/node
       - name: Cài máy chủ bằng script (lần đầu)
         run: sudo DOMAIN=localhost ADMIN_EMAIL=$ADMIN_EMAIL ADMIN_PASSWORD=$ADMIN_PASSWORD EDU_SOURCE_DIR=$GITHUB_WORKSPACE bash deploy/install-ubuntu.sh
       - name: Chạy lại (không được sinh lại khóa/mật khẩu)
@@ -30,6 +34,7 @@ jobs:
           sudo EDU_SOURCE_DIR=$GITHUB_WORKSPACE bash deploy/install-ubuntu.sh update
       - name: Kiểm tra dịch vụ, quyền tệp, sao lưu
         run: |
+          test "$(readlink /usr/local/bin/node)" = /opt/node22/bin/node && /usr/local/bin/node -v | grep '^v22\.'
           systemctl is-active edu-server caddy postgresql
           systemctl is-enabled edu-server caddy
           test "$(sudo stat -c '%a %U:%G' /etc/edu-interactive/license-signing-private.pem)" = "640 root:edu"
