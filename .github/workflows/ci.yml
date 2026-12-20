@@ -30,8 +30,8 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       # Test SCORM kiểm manifest bằng xmllint (XSD chính thức) và chạy trình phát SCO trong Chromium (Playwright).
-      # LibreOffice Impress: thử nhập PowerPoint (.pptx → PDF); Writer: test mở DOCX xuất ra; poppler-utils: pdfinfo.
-      - run: sudo apt-get update && sudo apt-get install -y libxml2-utils poppler-utils && sudo apt-get install -y --no-install-recommends libreoffice-impress libreoffice-writer
+      # LibreOffice Impress: thử nhập PowerPoint (.pptx → PDF); Writer + Math: test mở DOCX xuất ra (công thức); poppler-utils: pdfinfo.
+      - run: sudo apt-get update && sudo apt-get install -y libxml2-utils poppler-utils && sudo apt-get install -y --no-install-recommends libreoffice-impress libreoffice-writer libreoffice-math
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm typecheck
       - run: pnpm lint
