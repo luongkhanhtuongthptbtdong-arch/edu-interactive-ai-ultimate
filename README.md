@@ -9,6 +9,8 @@ Nền tảng AI tương tác dành cho giáo viên phổ thông — ứng dụng
 
 ## Dùng ngay — không cần máy chủ
 
+**Tải bộ cài Windows mới nhất:** https://github.com/luongkhanhtuongthptbtdong-arch/edu-interactive-ai-ultimate/releases/tag/ban-moi-nhat (tự cập nhật sau mỗi lần sửa mã; trang ghi rõ là bản thử nghiệm hay bản dùng thật).
+
 **Giáo viên chỉ cần ứng dụng:** chọn *Dùng ngay trên máy này*, dán mã kích hoạt, tạo phiên. Học sinh bắt cùng Wi-Fi với laptop và quét QR là vào làm bài.
 Hướng dẫn 1 trang (gồm phần chủ sở hữu cấp mã): **[docs/GIAO_VIEN_LOP_HOC.md](docs/GIAO_VIEN_LOP_HOC.md)**.
 
