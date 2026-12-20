@@ -1,13 +1,17 @@
-import type { Question, QuestionLevel, QuestionType, StudentAnswer } from '@edu/ai-engine';
+import type { LiveAnswer, LiveItem, QuestionLevel, QuestionType } from '@edu/ai-engine';
 
 /** Kiểu dữ liệu trả về từ API lớp học / phiên trực tiếp / thống kê của máy chủ. */
 export interface ClassInfo { id: string; name: string; grade: number | null; subject: string | null; schoolYear: string | null; archived: boolean; createdAt: string; studentCount: number }
 export interface StudentInfo { id: string; fullName: string; studentCode: string; createdAt: string }
 
-export interface QuestionStats { answered: number; correct: number; pendingManual: number; avgScore: number | null; distribution: number[] | null }
+export interface QuestionStats {
+  answered: number; correct: number; pendingManual: number; avgScore: number | null; distribution: number[] | null;
+  /** Đám mây từ: tần suất từ (đã gộp hoa/thường). */
+  words?: { word: string; count: number }[] | null;
+}
 export interface SessionQuestion {
-  id: string; seq: number; question: Question; points: number; rightOrder: number[] | null;
-  status: 'pending' | 'open' | 'closed'; revealed: boolean; openedAt: string | null; closedAt: string | null; stats: QuestionStats;
+  id: string; seq: number; question: LiveItem; points: number; rightOrder: number[] | null;
+  status: 'pending' | 'open' | 'closed'; revealed: boolean; slideIndex?: number | null; openedAt: string | null; closedAt: string | null; stats: QuestionStats;
 }
 export interface SessionParticipant {
   id: string; displayName: string; studentId: string | null; studentCode: string | null; joinedAt: string; online: boolean;
@@ -16,14 +20,15 @@ export interface SessionParticipant {
 export interface SessionDetail {
   id: string; title: string; joinCode: string; joinUrl: string; publicBaseUrlConfigured: boolean; mode: 'roster' | 'open'; status: 'open' | 'ended';
   classId: string | null; className: string | null; rosterSize: number | null; currentQuestionId: string | null; createdAt: string; endedAt: string | null;
+  slideCount?: number; currentSlide?: number | null; maxSlide?: number | null;
   questions: SessionQuestion[]; participants: SessionParticipant[];
 }
 export interface SessionSummary {
   id: string; title: string; joinCode: string; mode: 'roster' | 'open'; status: 'open' | 'ended'; classId: string | null; className: string | null;
-  participants: number; questions: number; createdAt: string; endedAt: string | null;
+  participants: number; questions: number; createdAt: string; endedAt: string | null; hasSlides?: boolean;
 }
 export interface ResponseRow {
-  id: string; participantId: string; displayName: string; answer: StudentAnswer; score: number | null; maxScore: number;
+  id: string; participantId: string; displayName: string; answer: LiveAnswer; score: number | null; maxScore: number;
   isCorrect: boolean | null; gradedBy: 'auto' | 'teacher' | null; submittedAt: string;
 }
 

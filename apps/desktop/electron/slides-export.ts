@@ -1,5 +1,5 @@
 import PptxGenJS from 'pptxgenjs';
-import { parseBody, PX_TO_IN, PX_TO_PT, THEME_COLORS, type Deck, type Slide } from '@edu/document-export';
+import { activityAnswerNotes, activityOptionText, parseBody, PX_TO_IN, PX_TO_PT, THEME_COLORS, type Deck, type Slide } from '@edu/document-export';
 
 /**
  * Xuất bài trình chiếu ra PowerPoint (.pptx).
@@ -48,10 +48,11 @@ function textFor(slide: Slide, k: string, number: string): string | null {
   if (k === 'sub') return slide.subtitle;
   if (k === 'cap') return slide.imageCaption;
   if (k === 'foot') return number;
-  if (k === 'q0') return slide.quiz?.question ?? '';
+  if (k === 'q0') return slide.layout === 'activity' ? (slide.activity?.stem ?? '') : (slide.quiz?.question ?? '');
   const m = /^([bco])(\d+)$/.exec(k);
   if (!m) return null;
   const i = Number(m[2]);
+  if (m[1] === 'o' && slide.layout === 'activity') return activityOptionText(slide.activity, i);
   if (m[1] === 'o') return slide.quiz?.options[i] !== undefined ? `${LETTERS[i]}. ${slide.quiz.options[i]}` : null;
   const blocks = parseBody(m[1] === 'b' ? slide.body : slide.body2);
   return blocks[i]?.text ?? null;
@@ -77,12 +78,12 @@ export async function buildPptx(
 
   for (const [i, slide] of deck.slides.entries()) {
     const s = pptx.addSlide();
-    s.background = { color: th.bg };
+    s.background = { color: slide.layout === 'picture' ? '000000' : th.bg };
     const boxes = await measure(renderSlide(slide, i));
     const notes: string[] = slide.notes ? [slide.notes] : [];
     const latex: string[] = [];
     // Thanh màu trên cùng và gạch dưới tiêu đề (hình vẽ gốc PowerPoint)
-    s.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: inch(16), fill: { color: th.accent }, line: { color: th.accent, width: 0 } });
+    if (slide.layout !== 'picture') s.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: inch(16), fill: { color: th.accent }, line: { color: th.accent, width: 0 } });
     const title = boxes.find((b) => b.k === 'title');
     if (title && slide.layout !== 'title' && slide.layout !== 'section')
       s.addShape(pptx.ShapeType.rect, { x: inch(96), y: inch(184), w: inch(160), h: inch(8), fill: { color: th.accent }, line: { color: th.accent, width: 0 } });
@@ -92,7 +93,12 @@ export async function buildPptx(
     for (const b of boxes) {
       if (b.k === 'img') {
         const img = await imageOf(slide);
-        if (img) s.addImage({ data: img.data, x: inch(b.x), y: inch(b.y), w: inch(b.w), h: inch(b.h), altText: slide.imageCaption || slide.title || 'Hình' });
+        if (img && slide.layout === 'picture') {
+          // Ảnh toàn trang: giữ tỉ lệ, căn giữa trong khung 16:9.
+          const k = Math.min(1920 / img.widthPx, 1080 / img.heightPx);
+          const w = img.widthPx * k, h = img.heightPx * k;
+          s.addImage({ data: img.data, x: inch((1920 - w) / 2), y: inch((1080 - h) / 2), w: inch(w), h: inch(h), altText: slide.title || 'Trang trình chiếu' });
+        } else if (img) s.addImage({ data: img.data, x: inch(b.x), y: inch(b.y), w: inch(b.w), h: inch(b.h), altText: slide.imageCaption || slide.title || 'Hình' });
         else warnings.push(`Slide ${i + 1}: không tải được ảnh.`);
         continue;
       }
@@ -132,6 +138,10 @@ export async function buildPptx(
       });
     }
     if (slide.layout === 'quiz' && slide.quiz) notes.push(`Đáp án: ${LETTERS[slide.quiz.answerIndex] ?? '?'}`);
+    // Đáp án lấy từ hoạt động hiện tại (không dựa vào ghi chú lúc tạo slide, có thể đã cũ).
+    if (slide.layout === 'activity' && slide.activity) {
+      for (const n of activityAnswerNotes(slide.activity)) if (!notes.some((x) => x.includes(n))) notes.push(n);
+    }
     if (latex.length) notes.push(`Công thức trên slide là ảnh; mã LaTeX để sửa lại:\n${latex.map((l) => `• ${l}`).join('\n')}`);
     if (notes.length) s.addNotes(notes.join('\n\n'));
   }

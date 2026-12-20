@@ -3,9 +3,10 @@ import { Router, type Request } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import {
-  checkQuestions, gradeAnswer, makeRightOrder, questionSchema, revealAnswer, studentAnswerSchema, toStudentQuestion,
-  type Question, type StudentAnswer,
+  checkQuestions, gradeItem, isSurvey, liveAnswerSchema, liveItemSchema, makeRightOrder, revealItem, toStudentItem, validateSurveyAnswer, wordFrequencies,
+  type LiveAnswer, type LiveItem, type Question, type StudentAnswer,
 } from '@edu/ai-engine';
+import { slideSchema, studentSafeSlide, type Slide } from '@edu/document-export/slides';
 import { withTransaction, type DbClient } from '@edu/database';
 import { ah, badRequest, conflict, HttpError, notFound, parse, unauthorized } from '../lib/errors.js';
 import { audit } from '../lib/audit.js';
@@ -16,7 +17,8 @@ import { requireActiveLicense } from '../middleware/license.js';
 import { ownClass } from './classes.js';
 
 /** Điểm mặc định theo dạng câu khi câu hỏi không ghi điểm (theo cấu trúc đề 2025). */
-export function defaultPoints(q: Question): number {
+export function defaultPoints(q: LiveItem): number {
+  if (isSurvey(q)) return 0;
   if (q.points !== undefined) return q.points;
   switch (q.type) {
     case 'mcq': return 0.25;
@@ -28,8 +30,9 @@ export function defaultPoints(q: Question): number {
 }
 
 /** Kiểm tra bài làm khớp cấu trúc câu hỏi (số phương án, số ý, số chỗ trống...). */
-export function validateAnswerShape(q: Question, a: StudentAnswer): string | null {
+export function validateAnswerShape(q: LiveItem, a: LiveAnswer): string | null {
   if (a.type !== q.type) return 'Dạng bài làm không khớp câu hỏi';
+  if (isSurvey(q)) return validateSurveyAnswer(q, a);
   switch (q.type) {
     case 'mcq':
       return (a as Extract<StudentAnswer, { type: 'mcq' }>).choice < q.options.length ? null : 'Phương án không tồn tại';
@@ -47,25 +50,36 @@ export function validateAnswerShape(q: Question, a: StudentAnswer): string | nul
   }
 }
 
-const createInput = z.object({
-  title: z.string().trim().min(1).max(200),
-  classId: z.uuid().nullable().optional(),
-  mode: z.enum(['roster', 'open']),
-  questions: z.array(z.object({ question: questionSchema, points: z.number().min(0).max(100).optional() })).min(1).max(100),
-});
+const createInput = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    classId: z.uuid().nullable().optional(),
+    mode: z.enum(['roster', 'open']),
+    questions: z
+      .array(z.object({ question: liveItemSchema, points: z.number().min(0).max(100).optional(), slideIndex: z.number().int().min(0).max(299).optional() }))
+      .max(100),
+    /** Bài trình chiếu kèm theo (trình chiếu kèm lớp học): điện thoại học sinh hiện slide giáo viên đang chiếu. */
+    deck: z.object({ theme: z.enum(['light', 'navy']), slides: z.array(slideSchema).min(1).max(300) }).optional(),
+  })
+  .refine((b) => b.questions.length > 0 || !!b.deck, { message: 'Cần ít nhất một câu hỏi hoặc một bài trình chiếu', path: ['questions'] })
+  .refine((b) => !b.deck || b.questions.every((q) => q.slideIndex === undefined || q.slideIndex < b.deck!.slides.length), {
+    message: 'Hoạt động gắn với slide không tồn tại',
+    path: ['questions'],
+  });
 const idParam = z.object({ id: z.uuid() });
 const qParams = z.object({ id: z.uuid(), qid: z.uuid() });
 
 interface SessionRow {
   id: string; teacher_id: string; class_id: string | null; title: string; join_code: string; mode: 'roster' | 'open';
   status: 'open' | 'ended'; current_question_id: string | null; created_at: Date; ended_at: Date | null;
+  slides: Slide[] | null; slide_theme: 'light' | 'navy' | null; current_slide: number | null; max_slide: number | null;
 }
 interface SqRow {
-  id: string; session_id: string; seq: number; question: Question; points: string; right_order: number[] | null;
-  status: 'pending' | 'open' | 'closed'; revealed: boolean; opened_at: Date | null; closed_at: Date | null;
+  id: string; session_id: string; seq: number; question: LiveItem; points: string; right_order: number[] | null;
+  status: 'pending' | 'open' | 'closed'; revealed: boolean; opened_at: Date | null; closed_at: Date | null; slide_index: number | null;
 }
 interface RespRow {
-  id: string; session_question_id: string; participant_id: string; answer: StudentAnswer; score: string | null;
+  id: string; session_question_id: string; participant_id: string; answer: LiveAnswer; score: string | null;
   max_score: string; is_correct: boolean | null; graded_by: 'auto' | 'teacher' | null; submitted_at: Date;
 }
 const num = (v: string | null) => (v === null ? null : Number(v));
@@ -86,9 +100,12 @@ function questionStats(q: SqRow, resp: RespRow[]) {
   const qq = q.question;
   const scored = resp.filter((r) => r.score !== null);
   let distribution: number[] | null = null;
-  if (qq.type === 'mcq') {
+  let words: { word: string; count: number }[] | null = null;
+  if (qq.type === 'mcq' || qq.type === 'poll') {
     distribution = qq.options.map(() => 0);
-    for (const r of resp) if (r.answer.type === 'mcq') distribution[r.answer.choice] = (distribution[r.answer.choice] ?? 0) + 1;
+    for (const r of resp) if (r.answer.type === 'mcq' || r.answer.type === 'poll') distribution[r.answer.choice] = (distribution[r.answer.choice] ?? 0) + 1;
+  } else if (qq.type === 'word_cloud') {
+    words = wordFrequencies(resp.map((r) => (r.answer.type === 'word_cloud' ? r.answer.words : [])));
   } else if (qq.type === 'true_false') {
     // Số học sinh chọn "Đúng" cho từng ý.
     distribution = qq.statements.map((_, i) => resp.filter((r) => r.answer.type === 'true_false' && r.answer.values[i] === true).length);
@@ -97,8 +114,9 @@ function questionStats(q: SqRow, resp: RespRow[]) {
     answered: resp.length,
     correct: resp.filter((r) => r.is_correct === true).length,
     pendingManual: resp.length - scored.length,
-    avgScore: scored.length ? Math.round((scored.reduce((s, r) => s + Number(r.score), 0) / scored.length) * 1000) / 1000 : null,
+    avgScore: isSurvey(qq) ? null : scored.length ? Math.round((scored.reduce((s, r) => s + Number(r.score), 0) / scored.length) * 1000) / 1000 : null,
     distribution,
+    words,
   };
 }
 
@@ -137,6 +155,9 @@ async function sessionDetail(ctx: AppContext, req: Request, s: SessionRow) {
     className: cls?.rows[0]?.name ?? null,
     rosterSize: cls ? Number(cls.rows[0]?.n ?? 0) : null,
     currentQuestionId: s.current_question_id,
+    slideCount: s.slides?.length ?? 0,
+    currentSlide: s.current_slide,
+    maxSlide: s.max_slide,
     createdAt: s.created_at.toISOString(),
     endedAt: s.ended_at?.toISOString() ?? null,
     questions: qs.rows.map((q) => ({
@@ -147,6 +168,7 @@ async function sessionDetail(ctx: AppContext, req: Request, s: SessionRow) {
       rightOrder: q.right_order,
       status: q.status,
       revealed: q.revealed,
+      slideIndex: q.slide_index,
       openedAt: q.opened_at?.toISOString() ?? null,
       closedAt: q.closed_at?.toISOString() ?? null,
       stats: questionStats(q, byQ.get(q.id) ?? []),
@@ -176,8 +198,9 @@ async function insertSession(tx: DbClient, teacherId: string, b: z.infer<typeof 
     try {
       await tx.query('SAVEPOINT code_try');
       const r = await tx.query<SessionRow>(
-        'INSERT INTO live_sessions (teacher_id, class_id, title, join_code, mode) VALUES ($1,$2,$3,$4,$5) RETURNING *',
-        [teacherId, b.classId ?? null, b.title, code, b.mode],
+        `INSERT INTO live_sessions (teacher_id, class_id, title, join_code, mode, slides, slide_theme, current_slide, max_slide)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING *`,
+        [teacherId, b.classId ?? null, b.title, code, b.mode, b.deck ? JSON.stringify(b.deck.slides.map(studentSafeSlide)) : null, b.deck?.theme ?? null, b.deck ? 0 : null],
       );
       await tx.query('RELEASE SAVEPOINT code_try');
       return r.rows[0]!;
@@ -207,7 +230,7 @@ export function liveTeacherRouter(ctx: AppContext) {
       );
       res.json({
         sessions: rows.rows.map((s) => ({
-          id: s.id, title: s.title, joinCode: s.join_code, mode: s.mode, status: s.status, classId: s.class_id, className: s.class_name,
+          id: s.id, title: s.title, joinCode: s.join_code, mode: s.mode, status: s.status, classId: s.class_id, className: s.class_name, hasSlides: s.slides !== null,
           participants: Number(s.participants), questions: Number(s.questions), createdAt: s.created_at.toISOString(), endedAt: s.ended_at?.toISOString() ?? null,
         })),
       });
@@ -218,8 +241,11 @@ export function liveTeacherRouter(ctx: AppContext) {
     '/sessions',
     ah(async (req, res) => {
       const b = parse(createInput, req.body);
-      const qs = b.questions.map((x) => x.question);
-      const errors = checkQuestions(qs).filter((i) => i.severity === 'error');
+      // Kiểm tra nhất quán các câu có đáp án (khảo sát không có đáp án nên không cần).
+      const graded = b.questions.map((x, i) => ({ q: x.question, i })).filter((x): x is { q: Question; i: number } => !isSurvey(x.q));
+      const errors = checkQuestions(graded.map((x) => x.q))
+        .filter((i) => i.severity === 'error')
+        .map((e) => ({ ...e, index: graded[e.index]!.i }));
       if (errors.length) {
         throw badRequest('inconsistent_questions', `Câu ${errors[0]!.index + 1}: ${errors[0]!.message}`, errors);
       }
@@ -238,17 +264,18 @@ export function liveTeacherRouter(ctx: AppContext) {
         let seq = 0;
         for (const item of b.questions) {
           const q = item.question;
-          await tx.query('INSERT INTO session_questions (session_id, seq, question, points, right_order) VALUES ($1,$2,$3,$4,$5)', [
+          await tx.query('INSERT INTO session_questions (session_id, seq, question, points, right_order, slide_index) VALUES ($1,$2,$3,$4,$5,$6)', [
             s.id,
             ++seq,
             JSON.stringify(q),
-            item.points ?? defaultPoints(q),
+            isSurvey(q) ? 0 : (item.points ?? defaultPoints(q)),
             q.type === 'matching' ? makeRightOrder(q.pairs.length) : null,
+            b.deck ? (item.slideIndex ?? null) : null,
           ]);
         }
         return s;
       });
-      await audit(ctx.db, { actorId: req.user!.id, action: 'live.create', targetType: 'live_session', targetId: s.id, detail: { questions: b.questions.length, mode: b.mode }, ip: req.ip });
+      await audit(ctx.db, { actorId: req.user!.id, action: 'live.create', targetType: 'live_session', targetId: s.id, detail: { questions: b.questions.length, mode: b.mode, slides: b.deck?.slides.length ?? 0 }, ip: req.ip });
       res.status(201).json(await sessionDetail(ctx, req, s));
     }),
   );
@@ -288,6 +315,67 @@ export function liveTeacherRouter(ctx: AppContext) {
       });
       ctx.live.emit({ sessionId: id, kind: 'state', audience: 'all' });
       res.json(await sessionDetail(ctx, req, await ownSession(ctx.db, req.user!.id, id)));
+    }),
+  );
+
+  /** Trình chiếu kèm lớp học: đổi slide đang chiếu; điện thoại học sinh chuyển theo. */
+  r.post(
+    '/sessions/:id/slide',
+    ah(async (req, res) => {
+      const { id } = parse(idParam, req.params);
+      const { index } = parse(z.object({ index: z.number().int().min(0).max(299) }), req.body);
+      const s = await ownSession(ctx.db, req.user!.id, id);
+      if (!s.slides) throw badRequest('no_slides', 'Phiên này không gắn bài trình chiếu.');
+      if (s.status !== 'open') throw conflict('session_ended', 'Phiên học đã kết thúc.');
+      if (index >= s.slides.length) throw badRequest('slide_out_of_range', 'Slide không tồn tại.');
+      await ctx.db.query('UPDATE live_sessions SET current_slide = $2, max_slide = GREATEST(COALESCE(max_slide, 0), $2) WHERE id = $1', [id, index]);
+      ctx.live.emit({ sessionId: id, kind: 'state', audience: 'participants' });
+      res.json({ ok: true, currentSlide: index, maxSlide: Math.max(s.max_slide ?? 0, index) });
+    }),
+  );
+
+  /** Ảnh dùng trong slide (khóa = mã ảnh trong bài trình chiếu). Giới hạn 6 MB/ảnh, 120 MB/phiên. */
+  r.put(
+    '/sessions/:id/assets/:key',
+    ah(async (req, res) => {
+      const { id, key } = parse(z.object({ id: z.uuid(), key: z.string().regex(/^[A-Za-z0-9:_-]{1,64}$/, 'Mã ảnh không hợp lệ') }), req.params);
+      const b = parse(z.object({ mime: z.enum(['image/png', 'image/jpeg', 'image/webp']), data: z.string().min(4).max(8_400_000) }), req.body);
+      const s = await ownSession(ctx.db, req.user!.id, id);
+      if (!s.slides) throw badRequest('no_slides', 'Phiên này không gắn bài trình chiếu.');
+      const buf = Buffer.from(b.data, 'base64');
+      if (!buf.length || buf.length > 6 * 1024 * 1024) throw badRequest('asset_too_large', 'Ảnh quá lớn (tối đa 6 MB).');
+      const okSig =
+        (b.mime === 'image/png' && buf.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) ||
+        (b.mime === 'image/jpeg' && buf[0] === 0xff && buf[1] === 0xd8) ||
+        (b.mime === 'image/webp' && buf.subarray(8, 12).toString('latin1') === 'WEBP');
+      if (!okSig) throw badRequest('asset_type', 'Tệp không đúng định dạng ảnh đã khai báo.');
+      const used = await ctx.db.query<{ n: string; total: string }>('SELECT count(*) AS n, COALESCE(sum(size), 0) AS total FROM live_assets WHERE session_id = $1 AND key <> $2', [id, key]);
+      if (Number(used.rows[0]!.n) >= 300 || Number(used.rows[0]!.total) + buf.length > 120 * 1024 * 1024)
+        throw badRequest('assets_full', 'Ảnh của bài trình chiếu vượt giới hạn 120 MB mỗi phiên.');
+      await ctx.db.query(
+        `INSERT INTO live_assets (session_id, key, mime, data, size) VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (session_id, key) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, size = EXCLUDED.size, created_at = now()`,
+        [id, key, b.mime, buf, buf.length],
+      );
+      res.json({ ok: true, size: buf.length });
+    }),
+  );
+
+  /** Ẩn (xóa) một câu trả lời — ví dụ từ không phù hợp trong đám mây từ. Học sinh được gửi lại khi hoạt động còn mở. */
+  r.delete(
+    '/sessions/:id/responses/:rid',
+    ah(async (req, res) => {
+      const { id, rid } = parse(z.object({ id: z.uuid(), rid: z.uuid() }), req.params);
+      await ownSession(ctx.db, req.user!.id, id);
+      const d = await ctx.db.query<{ participant_id: string }>(
+        'DELETE FROM responses r USING session_questions q WHERE r.id = $1 AND q.id = r.session_question_id AND q.session_id = $2 RETURNING r.participant_id',
+        [rid, id],
+      );
+      if (!d.rows[0]) throw notFound('Không tìm thấy câu trả lời.');
+      await audit(ctx.db, { actorId: req.user!.id, action: 'live.response_delete', targetType: 'live_session', targetId: id, detail: { response: rid }, ip: req.ip });
+      ctx.live.emit({ sessionId: id, kind: 'responses', audience: 'teacher' });
+      ctx.live.emit({ sessionId: id, kind: 'state', audience: 'participant', participantId: d.rows[0].participant_id });
+      res.json({ ok: true });
     }),
   );
 
@@ -387,7 +475,7 @@ export function liveTeacherRouter(ctx: AppContext) {
         [id],
       );
       const score = new Map(rs.rows.map((x) => [`${x.participant_id}:${x.session_question_id}`, x.score]));
-      const opened = d.questions.filter((q) => q.openedAt);
+      const opened = d.questions.filter((q) => q.openedAt && !isSurvey(q.question));
       const header = ['STT', 'Họ và tên', 'Mã HS', ...opened.map((q) => `Câu ${q.seq} (${q.points}đ)`), 'Tổng điểm', 'Điểm tối đa'];
       const lines = [header];
       d.participants.forEach((p, i) => {
@@ -419,7 +507,10 @@ export function csvCell(v: string): string {
 
 const PARTICIPANT_HEADER = 'x-participant-token';
 
-interface ParticipantCtx { id: string; session_id: string; display_name: string; status: 'open' | 'ended'; title: string; current_question_id: string | null }
+interface ParticipantCtx {
+  id: string; session_id: string; display_name: string; status: 'open' | 'ended'; title: string; current_question_id: string | null;
+  current_slide: number | null; max_slide: number | null;
+}
 
 async function participantFromReq(ctx: AppContext, req: Request): Promise<ParticipantCtx> {
   const tok = req.get(PARTICIPANT_HEADER);
@@ -431,7 +522,7 @@ export async function participantFromToken(ctx: AppContext, tok: string): Promis
   const r = await ctx.db.query<ParticipantCtx>(
     `UPDATE participants p SET last_seen_at = now() FROM live_sessions s
       WHERE p.token_hash = $1 AND s.id = p.session_id
-      RETURNING p.id, p.session_id, p.display_name, s.status, s.title, s.current_question_id`,
+      RETURNING p.id, p.session_id, p.display_name, s.status, s.title, s.current_question_id, s.current_slide, s.max_slide`,
     [hashToken(tok)],
   );
   if (!r.rows[0]) throw unauthorized('Chưa vào lớp hoặc phiên đã bị xóa.', 'participant_required');
@@ -459,7 +550,7 @@ export function liveStudentRouter(ctx: AppContext) {
   // Giới hạn theo từng học sinh (token), không theo IP.
   const perParticipant = rateLimit({
     windowMs: 60_000,
-    limit: test ? 10_000 : 90,
+    limit: test ? 10_000 : 240,
     keyGenerator: (req) => hashToken(req.get(PARTICIPANT_HEADER) ?? 'none'),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
@@ -537,7 +628,7 @@ export function liveStudentRouter(ctx: AppContext) {
     perParticipant,
     ah(async (req, res) => {
       const p = await participantFromReq(ctx, req);
-      const b = parse(z.object({ questionId: z.uuid(), answer: studentAnswerSchema }), req.body);
+      const b = parse(z.object({ questionId: z.uuid(), answer: liveAnswerSchema }), req.body);
       await withTransaction(ctx.db, async (tx) => {
         const q = (
           await tx.query<SqRow & { s_status: string }>(
@@ -549,7 +640,7 @@ export function liveStudentRouter(ctx: AppContext) {
         if (q.s_status !== 'open' || q.status !== 'open') throw conflict('question_closed', 'Câu hỏi đã đóng, không thể nộp bài.');
         const shapeErr = validateAnswerShape(q.question, b.answer);
         if (shapeErr) throw badRequest('invalid_answer', shapeErr);
-        const g = gradeAnswer(q.question, b.answer, Number(q.points), q.right_order ?? undefined);
+        const g = gradeItem(q.question, b.answer, Number(q.points), q.right_order ?? undefined);
         await tx.query(
           `INSERT INTO responses (session_question_id, participant_id, answer, score, max_score, is_correct, graded_by)
            VALUES ($1,$2,$3,$4,$5,$6,$7)
@@ -564,25 +655,71 @@ export function liveStudentRouter(ctx: AppContext) {
     }),
   );
 
+  /** Xem lại một slide đã chiếu (không xem trước slide giáo viên chưa chiếu). */
+  r.get(
+    '/slide/:index',
+    perParticipant,
+    ah(async (req, res) => {
+      const { index } = parse(z.object({ index: z.coerce.number().int().min(0).max(299) }), req.params);
+      const p = await participantFromReq(ctx, req);
+      const s = (await ctx.db.query<Pick<SessionRow, 'slides' | 'slide_theme' | 'max_slide'>>('SELECT slides, slide_theme, max_slide FROM live_sessions WHERE id = $1', [p.session_id])).rows[0];
+      if (!s?.slides) throw notFound('Phiên này không có bài trình chiếu.');
+      if (index > (s.max_slide ?? 0) || index >= s.slides.length) throw notFound('Giáo viên chưa chiếu slide này.');
+      res.json({ index, total: s.slides.length, theme: s.slide_theme ?? 'light', slide: s.slides[index] });
+    }),
+  );
+
+  // Ảnh của slide: theo token học sinh (tải bằng fetch có tiêu đề token), chỉ ảnh thuộc phiên của em.
+  const assetLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: test ? 10_000 : 400,
+    keyGenerator: (req) => hashToken(req.get(PARTICIPANT_HEADER) ?? 'none'),
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: { code: 'rate_limited', message: 'Thao tác quá nhanh. Vui lòng đợi một chút.' } },
+  });
+  r.get(
+    '/asset/:key',
+    assetLimiter,
+    ah(async (req, res) => {
+      const { key } = parse(z.object({ key: z.string().regex(/^[A-Za-z0-9:_-]{1,64}$/) }), req.params);
+      const p = await participantFromReq(ctx, req);
+      const a = (await ctx.db.query<{ mime: string; data: Buffer | Uint8Array }>('SELECT mime, data FROM live_assets WHERE session_id = $1 AND key = $2', [p.session_id, key])).rows[0];
+      if (!a) throw notFound('Không tìm thấy ảnh.');
+      res.setHeader('Content-Type', a.mime);
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.end(Buffer.from(a.data));
+    }),
+  );
+
   return r;
 }
 
 /** Trạng thái hiển thị cho học sinh: KHÔNG chứa đáp án trừ khi giáo viên đã công bố. */
 export async function studentState(ctx: AppContext, p: ParticipantCtx) {
-  const [qs, rs] = await Promise.all([
+  const [qs, rs, sl] = await Promise.all([
     ctx.db.query<SqRow>('SELECT * FROM session_questions WHERE session_id = $1 ORDER BY seq', [p.session_id]),
     ctx.db.query<RespRow>('SELECT * FROM responses WHERE participant_id = $1', [p.id]),
+    p.current_slide === null
+      ? Promise.resolve(null)
+      : ctx.db.query<{ slide: Slide | null; total: number; theme: 'light' | 'navy' | null }>(
+          'SELECT slides -> $2::int AS slide, jsonb_array_length(slides) AS total, slide_theme AS theme FROM live_sessions WHERE id = $1',
+          [p.session_id, p.current_slide],
+        ),
   ]);
+  const slideRow = sl?.rows[0] ?? null;
   const mine = new Map(rs.rows.map((x) => [x.session_question_id, x]));
   const cur = qs.rows.find((q) => q.id === p.current_question_id) ?? null;
   const resultOf = (q: SqRow) => {
     const a = mine.get(q.id);
-    const rv = revealAnswer(q.question, q.right_order ?? undefined);
-    return { score: a ? num(a.score) : 0, maxScore: Number(q.points), isCorrect: a ? a.is_correct : false, answered: !!a, correctAnswer: rv.text, explanation: rv.explanation };
+    const rv = revealItem(q.question, q.right_order ?? undefined);
+    const survey = isSurvey(q.question);
+    return { score: a ? num(a.score) : 0, maxScore: Number(q.points), isCorrect: survey ? null : a ? a.is_correct : false, answered: !!a, correctAnswer: rv.text, explanation: rv.explanation, survey };
   };
   let summary = null;
   if (p.status === 'ended') {
-    const opened = qs.rows.filter((q) => q.opened_at);
+    const opened = qs.rows.filter((q) => q.opened_at && !isSurvey(q.question));
     const pending = opened.filter((q) => mine.has(q.id) && mine.get(q.id)!.score === null).length;
     summary = {
       score: Math.round(opened.reduce((s, q) => s + Number(mine.get(q.id)?.score ?? 0), 0) * 1000) / 1000,
@@ -596,14 +733,19 @@ export async function studentState(ctx: AppContext, p: ParticipantCtx) {
     session: { title: p.title, status: p.status },
     me: { id: p.id, displayName: p.display_name },
     total: qs.rows.length,
+    slides: slideRow && slideRow.slide
+      ? { current: p.current_slide!, max: p.max_slide ?? p.current_slide!, total: Number(slideRow.total), theme: slideRow.theme ?? 'light', slide: slideRow.slide }
+      : null,
     question: cur
       ? {
           id: cur.id,
           seq: cur.seq,
+          kind: isSurvey(cur.question) ? 'survey' : 'question',
+          slideIndex: cur.slide_index,
           status: cur.status,
           revealed: cur.revealed,
           points: Number(cur.points),
-          content: toStudentQuestion(cur.question, cur.right_order ?? undefined),
+          content: toStudentItem(cur.question, cur.right_order ?? undefined),
           myAnswer: mine.get(cur.id)?.answer ?? null,
           result: cur.revealed ? resultOf(cur) : null,
         }

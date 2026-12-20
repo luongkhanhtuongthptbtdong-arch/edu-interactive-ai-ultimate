@@ -34,6 +34,56 @@ Không cần thuê máy chủ hay đăng ký dịch vụ nào. Ứng dụng tự
    - Chỉ cần làm một lần.
 5. Bấm **Mở câu hỏi**. Học sinh trả lời, thầy/cô thấy kết quả ngay. Bấm **Công bố đáp án** khi muốn học sinh xem kết quả.
 
+## Phần 1b — Bài giảng tương tác: chiếu slide, học sinh nhận slide và trả lời trên điện thoại
+
+Cách dùng giống ClassPoint: thầy/cô chiếu bài giảng như bình thường, xen giữa là các **slide hoạt động**. Học sinh quét QR một lần, sau đó điện thoại **tự chuyển theo slide đang chiếu**. Tới slide hoạt động thì học sinh trả lời ngay trên điện thoại.
+
+![Soạn bài: slide trang PDF và slide hoạt động](screenshots/35-slide-editor-activities.png)
+
+### Chuẩn bị bài (trước giờ học)
+
+1. **Đưa bài PowerPoint vào ứng dụng.**
+   - Trong PowerPoint, chọn **File → Save As (Lưu thành) → PDF**.
+   - Trong ứng dụng, vào **Thiết kế bài trình chiếu**, bấm **Nhập bài giảng PDF**, rồi chọn tệp PDF.
+   - Mỗi trang PDF thành một slide, giữ nguyên hình thức. Chữ của trang được lưu kèm để AI đọc.
+   - Ứng dụng **chưa mở trực tiếp tệp .pptx**, nên phải lưu sang PDF trước. Hiệu ứng động của PowerPoint không giữ lại.
+   - Cũng có thể soạn slide ngay trong ứng dụng, hoặc bấm **Tạo từ giáo án**.
+2. **Thêm hoạt động.** Chọn slide, rồi bấm một nút ở mục **Thêm hoạt động tương tác**. Slide hoạt động mới nằm ngay sau slide đang chọn.
+   - **Trắc nghiệm, Đúng/Sai, Trả lời ngắn**: chấm điểm tự động.
+   - **Đám mây từ, Bình chọn, Trả lời mở**: không chấm điểm. Dùng để khởi động, hỏi ý kiến, hoặc kiểm tra nhanh mức hiểu bài.
+   - **Câu hỏi từ ngân hàng**: lấy câu đã có sẵn.
+3. **Cho AI tạo câu hỏi từ slide** (cần API key, xem Phần 3).
+   - Chọn slide, bấm **AI tạo câu hỏi từ slide**, chọn dạng câu và số câu.
+   - Ứng dụng **tự kiểm tra lại đáp án** AI đưa ra. Câu bị phát hiện sai **không cho chèn**.
+   - Thầy/cô vẫn nên đọc lại từng câu trước khi chèn.
+   - Đáp án và lời giải nằm trong **ghi chú người trình bày**. Học sinh không nhận được phần này.
+4. Bấm **Lưu**.
+
+![AI tạo câu hỏi từ nội dung slide; câu sai đáp án bị đánh dấu](screenshots/37-ai-questions-from-slide.png)
+
+### Trong giờ học
+
+1. Bấm **Trình chiếu + lớp học**, rồi bấm **Mở lớp cho học sinh (QR)**.
+   - Chọn **Lớp mở**: học sinh tự nhập tên.
+   - Hoặc chọn lớp có danh sách: học sinh nhập mã học sinh.
+2. Mã QR hiện to trên màn chiếu. Chờ học sinh quét xong, rồi bấm **Bắt đầu trình chiếu →**.
+   - Học sinh vào muộn: bấm phím **Q** để hiện lại mã QR.
+3. Chuyển slide bằng phím mũi tên hoặc bút trình chiếu. Điện thoại học sinh chuyển theo.
+   - Học sinh có thể **xem lại** các slide đã chiếu.
+   - Học sinh **không xem trước** được slide chưa chiếu.
+4. Tới slide hoạt động, bấm **Bắt đầu hoạt động (B)**.
+   - Góc màn chiếu hiện số học sinh đã trả lời.
+   - Bấm **Kết quả (R)** để chiếu biểu đồ hoặc đám mây từ. Tên học sinh được ẩn, trừ khi chọn **Hiện tên**.
+   - Ở danh sách câu trả lời có thể **ẩn** câu không phù hợp.
+   - Bấm **Công bố đáp án (A)** để điện thoại học sinh hiện đúng/sai.
+5. Hết giờ, bấm **Kết thúc lớp học**. Kết quả và bảng điểm (CSV) xem lại ở **Lớp học tương tác trực tiếp**.
+
+| Màn chiếu | Điện thoại học sinh |
+|---|---|
+| ![Đám mây từ trên màn chiếu](screenshots/39-presenter-word-cloud.png) | ![Học sinh nhận slide trên điện thoại](screenshots/38-phone-slide.png) |
+
+Học sinh chỉ nhận được nội dung slide. **Ghi chú người trình bày, đáp án và lời giải không được gửi** tới điện thoại, cho tới khi thầy/cô bấm Công bố đáp án.
+
 ## Phần 2 — Học sinh quét QR mà không vào được
 
 Làm lần lượt:

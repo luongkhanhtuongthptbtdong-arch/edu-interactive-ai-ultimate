@@ -96,6 +96,7 @@ export function attachLiveHub(server: HttpServer, ctx: AppContext, opts: { maxCo
       const deliver =
         e.audience === 'all' ||
         (e.audience === 'teacher' && s.role === 'teacher') ||
+        (e.audience === 'participants' && s.role !== 'teacher') ||
         (e.audience === 'participant' && s.participantId === e.participantId);
       if (!deliver) continue;
       ws.send(payload);

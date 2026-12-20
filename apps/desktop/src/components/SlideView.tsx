@@ -42,7 +42,7 @@ export function SlideView({ slide, theme, width, number, total, reveal, classNam
   slide: Slide; theme: SlideTheme; width: number; number?: number; total?: number; reveal?: boolean; className?: string;
 }) {
   ensureCss();
-  const imageSrc = useSlideImage(slide.layout === 'image' ? slide.imageId : null);
+  const imageSrc = useSlideImage(slide.layout === 'image' || slide.layout === 'picture' ? slide.imageId : null);
   const html = useMemo(() => slideHtml(slide, theme, { number, total, reveal, imageSrc }), [slide, theme, number, total, reveal, imageSrc]);
   const scale = width / SLIDE_W;
   return (

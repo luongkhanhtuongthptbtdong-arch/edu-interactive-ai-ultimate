@@ -44,7 +44,7 @@ const ROWS_SQL = `
          (r.id IS NOT NULL) AS answered, r.score, r.is_correct
     FROM live_sessions s
     JOIN participants p ON p.session_id = s.id
-    JOIN session_questions q ON q.session_id = s.id AND q.opened_at IS NOT NULL
+    JOIN session_questions q ON q.session_id = s.id AND q.opened_at IS NOT NULL AND q.question->>'type' NOT IN ('poll', 'word_cloud', 'open_text')
     LEFT JOIN responses r ON r.session_question_id = q.id AND r.participant_id = p.id`;
 
 function breakdown(rows: Row[]) {

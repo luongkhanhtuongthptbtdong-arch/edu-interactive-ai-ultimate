@@ -123,6 +123,10 @@ export interface EduBridge {
     save(id: string | null, deck: import('@edu/document-export').Deck): Promise<Local<string>>;
     delete(id: string): Promise<Local<void>>;
     fromLesson(lessonId: string): Promise<Local<import('@edu/document-export').Deck>>;
+    /** Chọn tệp PDF bài giảng (null nếu hủy). */
+    pickPdf(): Promise<Local<{ fileName: string; data: Uint8Array } | null>>;
+    /** Lưu ảnh một trang (data URL JPEG/PNG), trả về mã ảnh "pg:..." dùng cho slide. */
+    savePageImage(dataUrl: string): Promise<Local<string>>;
     image(libraryId: string): Promise<Local<string>>;
     exportPptx(deck: import('@edu/document-export').Deck): Promise<Local<{ path: string; mathImages: number; warnings: string[] } | null>>;
     exportPdf(deck: import('@edu/document-export').Deck): Promise<Local<{ path: string } | null>>;

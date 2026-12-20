@@ -35,6 +35,8 @@ export interface LocalServerOptions {
   /** Địa chỉ IP do giáo viên chọn (khi máy có nhiều mạng). Trả undefined => tự chọn. */
   preferredAddress?: () => string | undefined;
   log?: (msg: string) => void;
+  /** Chỉ dùng kiểm thử (máy chủ AI giả lập); bản cài không truyền tùy chọn này. */
+  openaiBaseUrl?: string;
 }
 
 export interface LocalServer {
@@ -82,6 +84,7 @@ export async function startLocalServer(opts: LocalServerOptions): Promise<LocalS
     // Giới hạn số yêu cầu: chỉ một giáo viên; học sinh có giới hạn riêng theo từng em.
     RATE_LIMIT_PER_MIN: '3000',
     LIVE_JOIN_LIMIT_PER_IP: '200',
+    ...(opts.openaiBaseUrl ? { OPENAI_BASE_URL: opts.openaiBaseUrl } : {}),
   });
   const db = await createEmbeddedDb(opts.dataDir, opts.pgliteAssetsDir);
   try {

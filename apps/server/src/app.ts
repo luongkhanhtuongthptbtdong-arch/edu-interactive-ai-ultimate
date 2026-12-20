@@ -61,7 +61,12 @@ export function createApp(ctx: AppContext) {
   if (ctx.config.LOCAL_MODE) app.use(localOnlyGuard);
   const json = express.json({ limit: '1mb' });
   // /api/ai/image-problem tự phân tích thân (tối đa 12 MB) sau bước xác thực, tránh nhận ảnh lớn từ người chưa đăng nhập.
-  app.use((req, res, next) => (req.path === '/api/ai/image-problem' ? next() : json(req, res, next)));
+  // Ảnh slide của bài trình chiếu kèm lớp học (base64, tối đa 6 MB/ảnh) cần giới hạn lớn hơn.
+  const assetJson = express.json({ limit: '9mb' });
+  const ASSET_PATH = /^\/api\/live\/sessions\/[0-9a-f-]{36}\/assets\/[^/]{1,200}$/;
+  app.use((req, res, next) =>
+    req.path === '/api/ai/image-problem' ? next() : ASSET_PATH.test(req.path) ? assetJson(req, res, next) : json(req, res, next),
+  );
   app.use(
     '/api',
     rateLimit({
@@ -106,7 +111,7 @@ export function createApp(ctx: AppContext) {
       const wsHosts = /^[\w.-]+(:\d+)?$/.test(host) ? ` ws://${host} wss://${host}` : '';
       res.setHeader(
         'Content-Security-Policy',
-        `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'${wsHosts}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+        `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'${wsHosts}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
       );
       res.setHeader('Cache-Control', req.path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
       next();

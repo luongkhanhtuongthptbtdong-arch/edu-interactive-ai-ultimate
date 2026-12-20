@@ -42,6 +42,8 @@ jobs:
       - run: pnpm vitest run apps/server
         env: { TEST_DB_DRIVER: pglite }
       - run: pnpm test:e2e:local
+      # Trình chiếu kèm lớp học (kiểu ClassPoint): nhập PDF, hoạt động, AI (máy chủ AI giả lập), 3 điện thoại theo slide.
+      - run: pnpm test:e2e:classpoint
       - run: pnpm test:load:local -- --students 45 --questions 8
 
   windows-installer:

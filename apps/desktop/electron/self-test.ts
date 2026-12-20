@@ -75,6 +75,40 @@ export async function selfTestLocalServer(resourcesDir: string): Promise<{ ok: b
     await call(`${s.localUrl}/api/live/sessions/${created.body.id as string}/questions/${qid}/open`, { method: 'POST', token });
     const ans = await call(`${base}/api/play/answer`, { method: 'POST', headers: { 'X-Participant-Token': join.body.token as string }, body: { questionId: qid, answer: { type: 'mcq', choice: 1 } } });
     check('học sinh nộp bài', ans.status === 200, `HTTP ${ans.status}`);
+
+    // Trình chiếu kèm lớp học: slide (ảnh trang PDF) gửi tới điện thoại, chuyển slide, đám mây từ.
+    const slideId = (n: number) => `selftest-slide-${n}`;
+    const deckSlides = [
+      { id: slideId(1), layout: 'picture', title: 'Trang 1', imageId: 'pg:selftest', body: 'Văn bản trang' },
+      { id: slideId(2), layout: 'activity', title: 'Khởi động', activity: { type: 'word_cloud', stem: 'Một từ về bài học', maxWords: 1 } },
+    ];
+    const pres = await call(`${s.localUrl}/api/live/sessions`, {
+      method: 'POST',
+      token,
+      body: { title: 'Tự kiểm tra trình chiếu', mode: 'open', deck: { theme: 'light', slides: deckSlides }, questions: [{ question: deckSlides[1]!.activity, slideIndex: 1 }] },
+    });
+    check('tạo phiên trình chiếu kèm slide', pres.status === 201 && pres.body.slideCount === 2, `HTTP ${pres.status}`);
+    const pid = pres.body.id as string;
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const put = await call(`${s.localUrl}/api/live/sessions/${pid}/assets/${encodeURIComponent('pg:selftest')}`, { method: 'PUT', token, body: { mime: 'image/png', data: PNG } });
+    check('tải ảnh slide lên máy chủ lớp học', put.status === 200, `HTTP ${put.status}`);
+    const pj = await call(`${base}/api/play/join`, { method: 'POST', body: { code: pres.body.joinCode, name: 'Học sinh B' } });
+    const ptok = { 'X-Participant-Token': pj.body.token as string };
+    const sl = await call(`${base}/api/play/slide/0`, { headers: ptok });
+    check('điện thoại nhận slide đang chiếu', sl.status === 200 && JSON.stringify(sl.body).includes('pg:selftest'), `HTTP ${sl.status}`);
+    const img = await fetch(`${base}/api/play/asset/${encodeURIComponent('pg:selftest')}`, { headers: ptok });
+    const bytes = Buffer.from(await img.arrayBuffer());
+    check('điện thoại tải được ảnh slide', img.status === 200 && bytes.subarray(1, 4).toString() === 'PNG', `HTTP ${img.status}`);
+    const ahead = await call(`${base}/api/play/slide/1`, { headers: ptok });
+    check('chưa chiếu thì chưa xem trước được', ahead.status === 404, `HTTP ${ahead.status}`);
+    await call(`${s.localUrl}/api/live/sessions/${pid}/slide`, { method: 'POST', token, body: { index: 1 } });
+    const wq = (pres.body.questions as { id: string }[])[0]!.id;
+    await call(`${s.localUrl}/api/live/sessions/${pid}/questions/${wq}/open`, { method: 'POST', token });
+    const st = await call(`${base}/api/play/state`, { headers: ptok });
+    check('điện thoại theo slide giáo viên chuyển', (st.body.slides as { current?: number } | undefined)?.current === 1, JSON.stringify(st.body.slides ?? null).slice(0, 80));
+    const wa = await call(`${base}/api/play/answer`, { method: 'POST', headers: ptok, body: { questionId: wq, answer: { type: 'word_cloud', words: ['Parabol'] } } });
+    check('học sinh gửi đám mây từ', wa.status === 200, `HTTP ${wa.status}`);
+
     if (nonLoopback) {
       const remote = await call(`${base}/api/auth/login`, { method: 'POST', body: { email: LOCAL_TEACHER_EMAIL, password } });
       check('API giáo viên bị chặn từ mạng', remote.status === 403, `HTTP ${remote.status}`);

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { copyFile, readFile, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { app, BrowserWindow, dialog, ipcMain, shell, nativeTheme, nativeImage, Menu, session } from 'electron';
 import { z, ZodError } from 'zod';
 import { LocalDb } from './local-db.js';
@@ -58,7 +59,7 @@ async function bootstrap() {
   const mode = () => db.get<AppMode>('app.mode');
   const publicKeys = loadPublicKeys();
   const guard = new LicenseGuard(db, api, device, publicKeys, mode);
-  const localClass = new LocalClassroom(db, secure, { userData: app.getPath('userData'), resourcesDir: localResourcesDir });
+  const localClass = new LocalClassroom(db, secure, { userData: app.getPath('userData'), resourcesDir: localResourcesDir, packaged: app.isPackaged });
   const owner = new OwnerTools(db, publicKeys);
   app.on('will-quit', () => void localClass.stop());
 
@@ -555,17 +556,28 @@ async function bootstrap() {
   const decks = new DeckStore(db);
   /** Ảnh thư viện cho slide: thu nhỏ tối đa 1920 px, giữ trong bộ nhớ đệm nhỏ. */
   const slideImages = new Map<string, SlideImage>();
+  // Ảnh trang của bài giảng nhập từ PDF (mỗi trang một ảnh JPEG), mã ảnh dạng "pg:<uuid>".
+  const pageDir = join(app.getPath('userData'), 'deck-images');
+  const PAGE_ID = /^pg:([0-9a-f-]{36})$/;
+  const pagePath = (id: string) => {
+    const m = PAGE_ID.exec(id);
+    if (!m) throw new Error('Mã ảnh trang không hợp lệ.');
+    const jpg = join(pageDir, `${m[1]}.jpg`);
+    return existsSync(jpg) ? jpg : join(pageDir, `${m[1]}.png`);
+  };
   const slideImage = (libraryId: string): SlideImage => {
     const hit = slideImages.get(libraryId);
     if (hit) return hit;
-    const it = library.get(libraryId);
-    if (it.kind !== 'image') throw new Error('Học liệu này không phải ảnh.');
-    let img = nativeImage.createFromPath(library.filePath(it.id));
+    const isPage = libraryId.startsWith('pg:');
+    const it = isPage ? null : library.get(libraryId);
+    if (it && it.kind !== 'image') throw new Error('Học liệu này không phải ảnh.');
+    const file = isPage ? pagePath(libraryId) : library.filePath(it!.id);
+    let img = nativeImage.createFromPath(file);
     if (img.isEmpty()) throw new Error('Không đọc được ảnh.');
     const sz = img.getSize();
     if (sz.width > 1920 || sz.height > 1920) img = img.resize(sz.width >= sz.height ? { width: 1920 } : { height: 1920 });
     const out = img.getSize();
-    const png = it.fileName.toLowerCase().endsWith('.png');
+    const png = (isPage ? file : it!.fileName).toLowerCase().endsWith('.png');
     const v: SlideImage = { data: png ? img.toDataURL() : `data:image/jpeg;base64,${img.toJPEG(88).toString('base64')}`, widthPx: out.width, heightPx: out.height };
     if (slideImages.size > 40) slideImages.delete(slideImages.keys().next().value!);
     slideImages.set(libraryId, v);
@@ -595,6 +607,33 @@ async function bootstrap() {
     }),
   );
   ipcMain.handle('slides:image', safe((libraryId: unknown) => slideImage(str(libraryId, 64)).data));
+  // Nhập bài giảng có sẵn: giáo viên lưu PowerPoint thành PDF; trang PDF được vẽ thành ảnh ở cửa sổ ứng dụng rồi lưu tại đây.
+  ipcMain.handle(
+    'decks:pickPdf',
+    safe(async () => {
+      const r = await dialog.showOpenDialog(win!, { title: 'Chọn bài giảng PDF', properties: ['openFile'], filters: [{ name: 'Tài liệu PDF', extensions: ['pdf'] }] });
+      if (r.canceled || !r.filePaths[0]) return null;
+      const st = await stat(r.filePaths[0]);
+      if (st.size > 150 * 1024 * 1024) throw new Error('Tệp PDF quá lớn (tối đa 150 MB).');
+      const data = await readFile(r.filePaths[0]);
+      if (data.subarray(0, 5).toString('latin1') !== '%PDF-') throw new Error('Tệp không phải PDF hợp lệ.');
+      return { fileName: basename(r.filePaths[0]), data: new Uint8Array(data) };
+    }),
+  );
+  ipcMain.handle(
+    'decks:savePageImage',
+    safe(async (dataUrl: unknown) => {
+      const m = /^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(str(dataUrl, 30_000_000));
+      if (!m) throw new Error('Ảnh trang không hợp lệ.');
+      const buf = Buffer.from(m[2]!, 'base64');
+      const ok = m[1] === 'png' ? buf.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])) : buf[0] === 0xff && buf[1] === 0xd8;
+      if (!ok || buf.length > 20 * 1024 * 1024) throw new Error('Ảnh trang không hợp lệ.');
+      await mkdir(pageDir, { recursive: true });
+      const id = randomUUID();
+      await writeFile(join(pageDir, `${id}.${m[1] === 'png' ? 'png' : 'jpg'}`), buf);
+      return `pg:${id}`;
+    }),
+  );
   ipcMain.handle(
     'decks:exportPptx',
     safe(async (input: unknown) => {

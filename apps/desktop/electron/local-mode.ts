@@ -9,6 +9,8 @@ export interface LocalPaths {
   userData: string;
   /** Thư mục chứa pglite/ (lõi WASM), migrations/, student-web/ của bản đóng gói. undefined => chạy từ mã nguồn. */
   resourcesDir?: string;
+  /** Ứng dụng đã đóng gói (bản cài): tắt các tùy chọn chỉ dành cho kiểm thử. */
+  packaged?: boolean;
 }
 
 export interface LocalStatus {
@@ -107,6 +109,8 @@ export class LocalClassroom {
         aiKeysEncryptionKey: this.secret('aiKeysKey', () => randomBytes(32).toString('base64')),
         preferredAddress: () => this.preferredAddress ?? undefined,
         log: (m) => console.log(m),
+        // Kiểm thử từ mã nguồn: máy chủ AI giả lập. Bản cài (đã đóng gói) bỏ qua biến này.
+        openaiBaseUrl: this.paths.packaged === false ? process.env.EDU_DEV_OPENAI_BASE_URL || undefined : undefined,
       });
       this.lastError = null;
       return s;

@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import QRCode from 'qrcode';
 import {
   ArrowDown, ArrowUp, CheckCircle2, Eye, FileDown, Lock, Maximize2, Play, Plus, Radio, Square, Trash2, Users, X,
 } from 'lucide-react';
-import { revealAnswer, LEVEL_LABELS, TYPE_LABELS, type Question } from '@edu/ai-engine';
+import { isSurvey, ITEM_LABELS, LEVEL_LABELS, TYPE_LABELS, type LiveItem, type Question } from '@edu/ai-engine';
 import { api, edu } from '../lib/bridge';
 import type { ClassInfo, ResponseRow, SessionDetail, SessionQuestion, SessionSummary } from '../lib/live-types';
 import { Alert, Badge, Modal, PageHeader, Spinner } from '../components/ui';
 import { MathText } from '../components/MathText';
 import { QuestionView } from '../components/QuestionView';
 import { BarList } from '../components/BarList';
+import { ActivityResults, AnswerReveal, answerText, distributionItems } from '../components/ActivityResults';
 import { BankBrowser } from '../components/BankBrowser';
 import { fmtDate } from '../lib/format';
 import { useApp } from '../lib/app-context';
 import { LocalClassPanel } from '../components/LocalClassPanel';
+import { useQr } from '../lib/use-qr';
 
 type View = { kind: 'list' } | { kind: 'create' } | { kind: 'control'; id: string };
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000).replace('.', ',');
@@ -207,19 +208,6 @@ function CreateSession({ onCancel, onCreated }: { onCancel: () => void; onCreate
 }
 
 // ======================= Điều khiển phiên =======================
-
-function useQr(url: string | null) {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    if (!url) return setSrc(null);
-    let alive = true;
-    QRCode.toDataURL(url, { margin: 1, width: 640, errorCorrectionLevel: 'M', color: { dark: '#0b1f3aff', light: '#ffffffff' } }).then((d) => alive && setSrc(d), () => alive && setSrc(null));
-    return () => {
-      alive = false;
-    };
-  }, [url]);
-  return src;
-}
 
 const isLocalUrl = (u: string) => /^https?:\/\/(localhost|127\.|\[::1\])/.test(u);
 
@@ -423,20 +411,13 @@ function QStatus({ q }: { q: SessionQuestion }) {
   return <Badge tone="slate">Chưa mở</Badge>;
 }
 
-function distributionItems(q: SessionQuestion, reveal: boolean) {
-  const qq = q.question;
-  const dist = q.stats.distribution;
-  if (!dist) return null;
-  if (qq.type === 'mcq') return dist.map((n, i) => ({ label: `${String.fromCharCode(65 + i)}${reveal && i === qq.answerIndex ? ' (đúng)' : ''}`, value: n, display: String(n), highlight: reveal && i === qq.answerIndex }));
-  if (qq.type === 'true_false') return dist.map((n, i) => ({ label: `${'abcdef'[i]}) chọn Đúng${reveal ? ` — đáp án ${qq.statements[i]!.correct ? 'Đúng' : 'Sai'}` : ''}`, value: n, display: String(n) }));
-  return null;
-}
-
 function QuestionPanel({ d, q, onAct, tick, onScored }: { d: SessionDetail; q: SessionQuestion; onAct: (path: string) => Promise<void>; tick: number; onScored: () => Promise<void> }) {
   const [showAnswer, setShowAnswer] = useState(false);
   const isOpen = d.status === 'open';
   const dist = distributionItems(q, q.revealed || showAnswer);
   const pct = d.participants.length ? Math.round((q.stats.answered / d.participants.length) * 100) : 0;
+  if (isSurvey(q.question)) return <SurveyPanel d={d} q={q} onAct={onAct} tick={tick} />;
+  const item = q.question;
   return (
     <section className="card space-y-4" aria-label={`Câu ${q.seq}`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -450,7 +431,7 @@ function QuestionPanel({ d, q, onAct, tick, onScored }: { d: SessionDetail; q: S
           <button className="btn-ghost" aria-pressed={showAnswer} onClick={() => setShowAnswer(!showAnswer)}><Eye className="h-4 w-4" /> {showAnswer ? 'Ẩn đáp án' : 'Xem đáp án (chỉ giáo viên)'}</button>
         </div>
       </div>
-      <QuestionView q={q.question} showAnswer={showAnswer || q.revealed} />
+      <QuestionView q={item} showAnswer={showAnswer || q.revealed} />
       <div className="grid gap-3 sm:grid-cols-3">
         <Tile label="Đã nộp" value={`${q.stats.answered}/${d.participants.length}`} sub={`${pct}% học sinh`} testid="answered" />
         <Tile label="Trả lời đúng" value={q.question.type === 'essay' ? '—' : String(q.stats.correct)} sub={q.stats.answered && q.question.type !== 'essay' ? `${Math.round((q.stats.correct / q.stats.answered) * 100)}% bài nộp` : ' '} />
@@ -467,6 +448,29 @@ function QuestionPanel({ d, q, onAct, tick, onScored }: { d: SessionDetail; q: S
   );
 }
 
+/** Khảo sát (bình chọn, đám mây từ, trả lời mở): không có đáp án, không chấm điểm. */
+function SurveyPanel({ d, q, onAct, tick }: { d: SessionDetail; q: SessionQuestion; onAct: (path: string) => Promise<void>; tick: number }) {
+  const [names, setNames] = useState(true);
+  const isOpen = d.status === 'open';
+  const item = q.question as LiveItem;
+  return (
+    <section className="card space-y-4" aria-label={`Hoạt động ${q.seq}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-lg font-bold">Hoạt động {q.seq}/{d.questions.length}</h3>
+        <QStatus q={q} />
+        <Badge tone="navy">{ITEM_LABELS[item.type]}</Badge>
+        <div className="ml-auto flex flex-wrap gap-2">
+          {isOpen && q.status !== 'open' && <button className="btn-accent" onClick={() => void onAct(`/questions/${q.id}/open`)}><Play className="h-4 w-4" /> {q.status === 'closed' ? 'Mở lại' : 'Mở hoạt động'}</button>}
+          {isOpen && q.status === 'open' && <button className="btn-ghost" onClick={() => void onAct(`/questions/${q.id}/close`)}><Lock className="h-4 w-4" /> Dừng nhận</button>}
+          <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={names} onChange={(e) => setNames(e.target.checked)} /> Hiện tên</label>
+        </div>
+      </div>
+      <div className="font-medium"><MathText text={item.stem} /></div>
+      <ActivityResults sessionId={d.id} q={q} participants={d.participants.length} tick={tick} showNames={names} revealed={false} />
+    </section>
+  );
+}
+
 function Tile({ label, value, sub, testid }: { label: string; value: string; sub: string; testid?: string }) {
   return (
     <div className="rounded-xl border border-slate-200 p-3 dark:border-navy-800">
@@ -475,18 +479,6 @@ function Tile({ label, value, sub, testid }: { label: string; value: string; sub
       <div className="text-xs text-slate-500">{sub}</div>
     </div>
   );
-}
-
-function answerText(a: ResponseRow['answer']): string {
-  switch (a.type) {
-    case 'mcq': return String.fromCharCode(65 + a.choice);
-    case 'true_false': return a.values.map((v, i) => `${'abcdef'[i]}:${v === null ? '–' : v ? 'Đ' : 'S'}`).join(' ');
-    case 'short_answer':
-    case 'essay': return a.text;
-    case 'fill_blank': return a.blanks.map((b, i) => `(${i + 1}) ${b}`).join('; ');
-    case 'matching':
-      return a.map.map((v, i) => `${i + 1}–${v === null ? '?' : String.fromCharCode(65 + v)}`).join(' ');
-  }
 }
 
 function ResponsesTable({ sessionId, q, tick, onScored }: { sessionId: string; q: SessionQuestion; tick: number; onScored: () => Promise<void> }) {
@@ -578,6 +570,9 @@ function Projector({ d, q, qr, onClose }: { d: SessionDetail; q: SessionQuestion
         <div className="mt-8 min-h-0 flex-1 overflow-auto rounded-2xl bg-white p-8 text-3xl text-slate-900">
           <div className="mb-4 text-xl font-semibold text-navy-700">Câu {live.seq}/{d.questions.length} · đã nộp {live.stats.answered}/{d.participants.length}</div>
           <div className="text-[1.15em]"><MathText text={live.question.stem} /></div>
+          {isSurvey(live.question) && (
+            <div className="mt-6"><ActivityResults sessionId={d.id} q={live} participants={d.participants.length} tick={live.stats.answered} size="lg" revealed={false} /></div>
+          )}
           {live.question.type === 'mcq' && (
             <ol className="mt-6 grid grid-cols-2 gap-4">
               {live.question.options.map((o, i) => (
@@ -590,10 +585,10 @@ function Projector({ d, q, qr, onClose }: { d: SessionDetail; q: SessionQuestion
           {live.question.type === 'true_false' && (
             <ol className="mt-6 space-y-2">{live.question.statements.map((s, i) => <li key={i}><b>{'abcdef'[i]})</b> <MathText text={s.text} />{live.revealed && <b className={s.correct ? 'text-emerald-700' : 'text-red-700'}> — {s.correct ? 'Đúng' : 'Sai'}</b>}</li>)}</ol>
           )}
-          {live.revealed && dist && <div className="mt-8"><BarList items={dist} max={Math.max(1, live.stats.answered)} ariaLabel="Phân bố câu trả lời" size="lg" /></div>}
-          {live.revealed && live.question.type !== 'mcq' && live.question.type !== 'true_false' && (
-            <div className="mt-6 rounded-xl bg-emerald-50 p-4 text-2xl">
-              <b>Đáp án:</b> <MathText text={revealAnswer(live.question, live.rightOrder ?? undefined).text} />
+          {live.revealed && dist && !isSurvey(live.question) && <div className="mt-8"><BarList items={dist} max={Math.max(1, live.stats.answered)} ariaLabel="Phân bố câu trả lời" size="lg" /></div>}
+          {live.revealed && !isSurvey(live.question) && live.question.type !== 'mcq' && live.question.type !== 'true_false' && (
+            <div className="mt-6 space-y-2">
+              <AnswerReveal item={live.question} rightOrder={live.rightOrder} size="lg" />
               {live.question.type === 'matching' && (
                 <ol className="mt-2 text-xl">{live.question.pairs.map((p, i) => <li key={i}>{i + 1}. <MathText text={p.left} /> → <MathText text={p.right} /></li>)}</ol>
               )}

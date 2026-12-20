@@ -10,7 +10,7 @@ export interface LiveEvent {
   sessionId: string;
   kind: LiveEventKind;
   /** 'all' = giáo viên + học sinh; 'teacher' = chỉ giáo viên; 'participant' = một học sinh. */
-  audience: 'all' | 'teacher' | 'participant';
+  audience: 'all' | 'teacher' | 'participant' | 'participants';
   participantId?: string;
 }
 

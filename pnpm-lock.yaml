@@ -212,6 +212,9 @@ importers:
       '@edu/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@edu/document-export':
+        specifier: workspace:*
+        version: link:../../packages/document-export
       '@edu/license':
         specifier: workspace:*
         version: link:../../packages/license
@@ -273,6 +276,9 @@ importers:
       '@edu/ai-engine':
         specifier: workspace:*
         version: link:../../packages/ai-engine
+      '@edu/document-export':
+        specifier: workspace:*
+        version: link:../../packages/document-export
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))

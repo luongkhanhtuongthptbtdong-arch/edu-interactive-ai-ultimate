@@ -30,7 +30,8 @@
     "test:packaging:win": "python3 tests/packaging/verify-win-installer.py apps/desktop/release",
     "release": "bash scripts/release.sh",
     "test:load:local": "tsx tests/load/local-load.ts",
-    "test:e2e:local": "xvfb-run -a node tests/e2e/local-classroom.e2e.cjs"
+    "test:e2e:local": "xvfb-run -a node tests/e2e/local-classroom.e2e.cjs",
+    "test:e2e:classpoint": "xvfb-run -a node tests/e2e/classpoint.e2e.cjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

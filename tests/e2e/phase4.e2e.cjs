@@ -199,7 +199,8 @@ for (let k = 1; k <= 6; k++)
       await form.getByRole('textbox', { name: 'Nội dung' }).fill('Nếu $F$ là một nguyên hàm của $f$ trên $[a;b]$ thì:\n$$\\int_a^b f(x)\\,dx = F(b) - F(a)$$\n- Ví dụ: tính diện tích hình phẳng\n- Chú ý dấu của hàm số');
       // Câu hỏi từ ngân hàng
       await win.getByRole('button', { name: 'Câu hỏi từ ngân hàng' }).click();
-      const qd = win.getByRole('dialog', { name: 'Thêm câu hỏi trắc nghiệm từ ngân hàng' });
+      const qd = win.getByRole('dialog', { name: 'Thêm slide câu hỏi từ ngân hàng' });
+      await qd.getByLabel('Dạng').selectOption({ label: 'Trắc nghiệm nhiều lựa chọn' });
       await qd.getByRole('checkbox').nth(0).check();
       await qd.getByRole('checkbox').nth(1).check();
       await qd.getByRole('button', { name: 'Thêm 2 slide câu hỏi' }).click();
@@ -213,25 +214,26 @@ for (let k = 1; k <= 6; k++)
     await step('Trình chiếu trong ứng dụng: phím mũi tên, câu hỏi hiện đáp án, Esc thoát', async () => {
       const list = win.getByRole('complementary', { name: 'Danh sách slide' });
       const total = await list.getByRole('button').count();
-      const quizBtn = list.getByRole('button').filter({ hasText: 'Câu hỏi trắc nghiệm' }).first();
+      const quizBtn = list.getByRole('button').filter({ hasText: 'Trắc nghiệm nhiều lựa chọn' }).first();
       const q = Number((await quizBtn.getAttribute('aria-label')).replace('Slide ', ''));
       // Hai slide câu hỏi được chèn liền nhau ngay sau slide công thức
-      assert.match(await list.getByRole('button', { name: `Slide ${q + 1}`, exact: true }).innerText(), /Câu hỏi trắc nghiệm/);
+      assert.match(await list.getByRole('button', { name: `Slide ${q + 1}`, exact: true }).innerText(), /Trắc nghiệm nhiều lựa chọn/);
       assert.match(await list.getByRole('button', { name: `Slide ${q - 1}`, exact: true }).innerText(), /Nội dung/);
       await quizBtn.click();
-      await win.getByRole('button', { name: 'Trình chiếu' }).click();
+      await win.getByRole('button', { name: 'Trình chiếu + lớp học' }).click();
       const pres = win.getByRole('dialog', { name: 'Trình chiếu' });
       await pres.waitFor();
-      await pres.getByText(`${q} / ${total}`).waitFor();
+      const num = (n) => pres.getByTestId('slide-number').filter({ hasText: `${n}/${total}` });
+      await num(q).waitFor();
       assert.equal(await pres.locator('.opt.correct.reveal').count(), 0);
       await win.keyboard.press('Space'); // lần 1: hiện đáp án, chưa chuyển slide
       await pres.locator('.opt.correct.reveal').waitFor();
-      await pres.getByText(`${q} / ${total}`).waitFor();
+      await num(q).waitFor();
       await win.screenshot({ path: path.join(SHOTS, '18-slides-present-quiz.png') });
       await win.keyboard.press('ArrowRight');
-      await pres.getByText(`${q + 1} / ${total}`).waitFor();
+      await num(q + 1).waitFor();
       await win.keyboard.press('ArrowLeft');
-      await pres.getByText(`${q} / ${total}`).waitFor();
+      await num(q).waitFor();
       await win.keyboard.press('Escape');
       await pres.waitFor({ state: 'detached' });
     });

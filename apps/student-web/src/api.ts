@@ -1,6 +1,8 @@
-import type { StudentAnswer, StudentQuestion } from '@edu/ai-engine';
+import type { LiveAnswer, StudentItem } from '@edu/ai-engine';
+import type { Slide, SlideTheme } from '@edu/document-export/slides';
 
-export type { StudentAnswer, StudentQuestion };
+export type { LiveAnswer, StudentItem };
+export interface SlideInfo { current: number; max: number; total: number; theme: SlideTheme; slide: Slide }
 
 export interface SessionInfo { title: string; mode: 'roster' | 'open'; className: string | null }
 export interface JoinResult { token: string; participantId: string; displayName: string; sessionId: string }
@@ -8,15 +10,19 @@ export interface PlayState {
   session: { title: string; status: 'open' | 'ended' };
   me: { id: string; displayName: string };
   total: number;
+  /** Bài trình chiếu kèm lớp học (null nếu phiên chỉ có câu hỏi). */
+  slides: SlideInfo | null;
   question: null | {
     id: string;
     seq: number;
+    kind: 'question' | 'survey';
+    slideIndex: number | null;
     status: 'pending' | 'open' | 'closed';
     revealed: boolean;
     points: number;
-    content: StudentQuestion;
-    myAnswer: StudentAnswer | null;
-    result: null | { score: number | null; maxScore: number; isCorrect: boolean | null; answered: boolean; correctAnswer: string; explanation: string };
+    content: StudentItem;
+    myAnswer: LiveAnswer | null;
+    result: null | { score: number | null; maxScore: number; isCorrect: boolean | null; answered: boolean; correctAnswer: string; explanation: string; survey?: boolean };
   };
   summary: null | { score: number; maxScore: number; answered: number; questions: number; pendingManual: number };
 }
@@ -48,8 +54,24 @@ export const api = {
   session: (code: string) => call<SessionInfo>('GET', `/api/play/session/${encodeURIComponent(code)}`),
   join: (b: { code: string; name?: string; studentCode?: string }) => call<JoinResult>('POST', '/api/play/join', b),
   state: (token: string) => call<PlayState>('GET', '/api/play/state', undefined, token),
-  answer: (token: string, questionId: string, answer: StudentAnswer) => call<PlayState>('POST', '/api/play/answer', { questionId, answer }, token),
+  answer: (token: string, questionId: string, answer: LiveAnswer) => call<PlayState>('POST', '/api/play/answer', { questionId, answer }, token),
+  slide: (token: string, index: number) => call<{ index: number; total: number; theme: SlideTheme; slide: Slide }>('GET', `/api/play/slide/${index}`, undefined, token),
 };
+
+/** Ảnh của slide (cần token học sinh): tải một lần, giữ object URL trong bộ nhớ đệm của trang. */
+const assetCache = new Map<string, Promise<string | null>>();
+export function assetUrl(token: string, key: string): Promise<string | null> {
+  let p = assetCache.get(key);
+  if (!p) {
+    p = fetch(`/api/play/asset/${encodeURIComponent(key)}`, { headers: { 'X-Participant-Token': token } })
+      .then(async (r) => (r.ok ? URL.createObjectURL(await r.blob()) : null))
+      .catch(() => null);
+    // Lỗi mạng tạm thời: không ghi nhớ để lần sau thử lại.
+    void p.then((v) => v === null && assetCache.delete(key));
+    assetCache.set(key, p);
+  }
+  return p;
+}
 
 /** Lưu phiên đã vào trên thiết bị (tải lại trang không phải nhập lại). */
 const KEY = 'edu-live-join';

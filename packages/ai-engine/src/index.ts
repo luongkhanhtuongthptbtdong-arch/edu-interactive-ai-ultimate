@@ -7,3 +7,4 @@ export * from './lesson-plan.js';
 export * from './questions.js';
 export * from './image-problem.js';
 export * from './grading.js';
+export * from './activities.js';

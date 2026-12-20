@@ -1,0 +1,350 @@
+/**
+ * E2E "Trình chiếu kèm lớp học" (kiểu ClassPoint) trên ứng dụng Electron thật, chế độ lớp học trên máy này
+ * (máy chủ nhúng) + 3 điện thoại học sinh (Chromium giả lập Pixel 7) vào lớp qua ĐỊA CHỈ MẠNG của máy.
+ *
+ *  1. Kích hoạt bằng mã của chủ sở hữu (khóa tạo trong ứng dụng, bản chạy từ mã nguồn tin khóa này).
+ *  2. Nhập bài giảng có sẵn từ PDF (mô phỏng PowerPoint → Save As PDF): mỗi trang thành một slide ảnh.
+ *  3. Thêm slide hoạt động: Đám mây từ, Trắc nghiệm (soạn tay), Bình chọn; AI tạo câu hỏi từ nội dung slide
+ *     (máy chủ AI giả lập; câu sai đáp án bị phát hiện và không chèn được).
+ *  4. Trình chiếu → Mở lớp → QR; điện thoại vào lớp, thấy đúng slide đang chiếu (có ảnh trang PDF), chuyển theo giáo viên,
+ *     xem lại slide đã chiếu nhưng không xem trước slide chưa chiếu.
+ *  5. Đám mây từ, trắc nghiệm (công bố đáp án), bình chọn — kết quả hiện trên màn chiếu; ẩn câu trả lời không phù hợp.
+ *  6. Kết thúc lớp; phiên có trong "Lớp học trực tiếp"; xuất PowerPoint có slide ảnh và slide hoạt động.
+ */
+const { _electron, chromium, devices } = require('playwright');
+const { spawn } = require('node:child_process');
+const { mkdtempSync, readFileSync, statSync, writeFileSync } = require('node:fs');
+const { tmpdir, networkInterfaces } = require('node:os');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const JSZip = require(require.resolve('jszip', { paths: [path.resolve(__dirname, '../../apps/desktop')] }));
+const { makeLessonPdf, LESSON } = require('../fixtures/make-lesson-pdf.cjs');
+
+const ROOT = path.resolve(__dirname, '../..');
+const DESKTOP = path.join(ROOT, 'apps/desktop');
+const electronBin = require(require.resolve('electron', { paths: [DESKTOP] }));
+const SHOTS = path.join(ROOT, 'docs/screenshots');
+const userData = mkdtempSync(path.join(tmpdir(), 'edu-e2e-cp-'));
+const out = (f) => path.join(userData, f);
+const PORT = String(19000 + Math.floor(Math.random() * 900));
+const AI_PORT = 18700 + Math.floor(Math.random() * 90);
+const LAN = Object.values(networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal)?.address;
+if (!LAN) throw new Error('Máy kiểm thử cần ít nhất một địa chỉ IPv4 không phải loopback.');
+const OWNER_PASS = 'Mat khau chu so huu 2026';
+
+const step = async (name, fn) => {
+  try {
+    await fn();
+    console.log(`PASS ${name}`);
+  } catch (e) {
+    console.log(`FAIL ${name}\n    ${e.message}`);
+    if (step.win) await step.win.screenshot({ path: out('fail.png') }).then(() => console.log(`    ảnh lỗi: ${out('fail.png')}`)).catch(() => {});
+    throw e;
+  }
+};
+
+const env = (extra = {}) => {
+  const e = { ...process.env, EDU_USER_DATA_DIR: userData, EDU_LOCAL_PORT: PORT, EDU_DEV_OPENAI_BASE_URL: `http://127.0.0.1:${AI_PORT}/v1`, ...extra };
+  delete e.EDU_SERVER_URL;
+  delete e.EDU_DEFAULT_SERVER_URL;
+  return e;
+};
+async function launch(extra) {
+  const app = await _electron.launch({ executablePath: electronBin, args: [DESKTOP, '--no-sandbox'], env: env(extra) });
+  const win = await app.firstWindow();
+  await win.setViewportSize({ width: 1500, height: 940 }).catch(() => undefined);
+  const stub = (openPaths, savePath) =>
+    app.evaluate(
+      ({ dialog }, { openPaths, savePath }) => {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: openPaths });
+        dialog.showSaveDialog = async () => ({ canceled: false, filePath: savePath });
+      },
+      { openPaths, savePath },
+    );
+  return { app, win, stub, nav: (name) => win.getByRole('navigation', { name: 'Phân hệ' }).getByRole('link', { name }).click() };
+}
+
+(async () => {
+  const ai = spawn(process.execPath, [path.join(__dirname, 'mock-ai-server.mjs'), String(AI_PORT)], { stdio: 'ignore' });
+  let a = await launch();
+  step.win = a.win;
+  const noProxyEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_proxy$/i.test(k)));
+  const browser = await chromium.launch({ args: ['--no-proxy-server'], env: noProxyEnv });
+  const phones = [];
+  let joinUrl = '';
+  try {
+    await step('Kích hoạt chế độ lớp học trên máy này bằng mã của chủ sở hữu', async () => {
+      await a.win.getByTestId('mode-local').waitFor();
+      await a.win.getByLabel('Tên hiển thị của thầy/cô').fill('Thầy Trần Bình');
+      await a.win.getByRole('button', { name: 'Dùng trên máy này' }).click();
+      const machine = (await a.win.getByTestId('machine-code').textContent()).trim();
+      await a.win.getByRole('button', { name: /Tôi là chủ sở hữu/ }).click();
+      await a.stub([], out('khoa.json'));
+      await a.win.getByLabel('Mật khẩu khóa mới', { exact: true }).fill(OWNER_PASS);
+      await a.win.getByLabel('Nhập lại mật khẩu khóa mới').fill(OWNER_PASS);
+      await a.win.getByRole('button', { name: 'Tạo khóa mới' }).click();
+      await a.win.getByText(/Đã tạo và lưu khóa tại/).waitFor();
+      await a.stub([], out('owner-public.pem'));
+      await a.win.getByRole('button', { name: 'Lưu khóa công khai (.pem)' }).click();
+      await a.win.getByText(/Đã lưu khóa công khai/).waitFor();
+      await a.win.getByLabel('Mã máy (giáo viên gửi)').fill(machine);
+      await a.win.getByLabel('Tên giáo viên / trường (để tự đối chiếu)').fill('Thầy Bình');
+      await a.win.getByRole('button', { name: 'Tiêu chuẩn 1 năm' }).click();
+      await a.win.getByRole('button', { name: 'Tạo mã kích hoạt' }).click();
+      const code = await a.win.getByLabel('Mã kích hoạt vừa tạo').inputValue();
+      await a.app.close();
+      a = await launch({ EDU_EXTRA_PUBLIC_KEYS_FILE: out('owner-public.pem') });
+      step.win = a.win;
+      await a.win.getByLabel('Mã kích hoạt (bắt đầu bằng EDU1.)').fill(code);
+      await a.win.getByRole('button', { name: 'Kích hoạt' }).click();
+      await a.win.getByText('Lớp học trên máy này').waitFor({ timeout: 60_000 });
+      await a.win.evaluate((ip) => window.edu.localClass.setAddress(ip), LAN);
+    });
+
+    await step('Cài đặt AI (API key của giáo viên, máy chủ AI giả lập)', async () => {
+      await a.nav(/Cài đặt AI/);
+      await a.win.getByLabel('API key OpenAI (GPT)').fill('sk-mock-e2e-0000000000005678');
+      await a.win.getByRole('button', { name: 'Kiểm tra key mới' }).first().click();
+      await a.win.getByText(/Kết nối thành công .* 2 mô hình khả dụng/).waitFor();
+      await a.win.getByRole('button', { name: 'Lưu key' }).first().click();
+      await a.win.getByText('Đã cấu hình …5678').waitFor();
+      await a.win.getByLabel('Mô hình OpenAI').fill('gpt-4.1-mini');
+      await a.win.getByRole('button', { name: 'Lưu cấu hình' }).click();
+      await a.win.getByText('Đã lưu cấu hình AI.').waitFor();
+    });
+
+    await step('Nhập bài giảng PDF (3 trang) → 3 slide ảnh toàn trang, giữ chữ của trang cho AI', async () => {
+      writeFileSync(out('ham-so-bac-hai.pdf'), makeLessonPdf(LESSON));
+      await a.nav('Thiết kế bài trình chiếu');
+      await a.stub([out('ham-so-bac-hai.pdf')], out('x'));
+      await a.win.getByRole('button', { name: 'Nhập bài giảng PDF' }).click();
+      await a.win.getByLabel('Tên bài trình chiếu').waitFor({ timeout: 60_000 });
+      assert.equal(await a.win.getByLabel('Tên bài trình chiếu').inputValue(), 'ham-so-bac-hai');
+      const list = a.win.getByRole('complementary', { name: 'Danh sách slide' });
+      assert.equal(await list.getByRole('button', { name: /^Slide \d+$/ }).count(), 3);
+      // Ảnh trang đã vẽ (không trống): ảnh trong khung xem trước có kích thước thật
+      const img = a.win.locator('.edu-slide.l-picture img').first();
+      await img.waitFor();
+      await a.win.waitForFunction(() => {
+        const i = document.querySelector('.edu-slide.l-picture img');
+        return i && i.complete && i.naturalWidth >= 1900;
+      });
+      assert.match(await a.win.getByLabel(/Văn bản của trang/).inputValue(), /Ham so y = ax\^2/);
+      await a.win.getByLabel('Môn').selectOption('Toán');
+    });
+
+    await step('Thêm slide hoạt động: đám mây từ, trắc nghiệm (soạn tay), bình chọn', async () => {
+      const list = a.win.getByRole('complementary', { name: 'Danh sách slide' });
+      await list.getByRole('button', { name: 'Slide 1' }).click();
+      await a.win.getByRole('button', { name: 'Đám mây từ', exact: true }).click();
+      await a.win.getByLabel('Câu hỏi / yêu cầu').fill('Một từ em nghĩ tới khi nghe "parabol"?');
+      await a.win.getByLabel('Mỗi học sinh gửi tối đa').selectOption('2');
+      await list.getByRole('button', { name: 'Slide 3' }).click();
+      await a.win.getByRole('button', { name: 'Trắc nghiệm nhiều lựa chọn', exact: true }).click();
+      await a.win.getByRole('button', { name: 'Soạn câu hỏi' }).click();
+      await a.win.getByLabel(/Đề bài/).fill('Đỉnh của parabol $y = x^2 - 4x + 3$ là');
+      const opts = ['$I(2;-1)$', '$I(-2;15)$', '$I(1;0)$', '$I(3;0)$'];
+      for (const [i, o] of opts.entries()) await a.win.getByPlaceholder(`Phương án ${'ABCD'[i]}`).fill(o);
+      await a.win.getByLabel('Đáp án A').check();
+      await a.win.getByRole('button', { name: 'Lưu câu hỏi' }).click();
+      await a.win.getByRole('button', { name: 'Sửa câu hỏi' }).waitFor();
+      await a.win.getByRole('button', { name: 'Bình chọn', exact: true }).click();
+      await a.win.getByLabel('Câu hỏi / yêu cầu').fill('Em hiểu bài đến đâu?');
+      await a.win.getByLabel('Phương án bình chọn A').fill('Rất rõ');
+      await a.win.getByLabel('Phương án bình chọn B').fill('Cần xem lại');
+    });
+
+    await step('AI tạo câu hỏi từ nội dung slide: câu sai đáp án bị đánh dấu lỗi, chỉ chèn câu đạt', async () => {
+      const list = a.win.getByRole('complementary', { name: 'Danh sách slide' });
+      await list.getByRole('button', { name: 'Slide 3' }).click(); // trang "Do thi la parabol"
+      await a.win.getByRole('button', { name: 'AI tạo câu hỏi từ slide' }).click();
+      const dlg = a.win.getByRole('dialog', { name: 'AI tạo câu hỏi từ nội dung slide' });
+      await dlg.getByText(/Nội dung gửi cho AI/).click();
+      await dlg.getByText('Truc doi xung x = -b/2a').waitFor();
+      await dlg.getByRole('button', { name: 'Tạo câu hỏi' }).click();
+      await dlg.getByText(/Kiểm chứng AI chọn phương án A nhưng đáp án là B/).waitFor({ timeout: 30_000 });
+      const boxes = dlg.getByRole('checkbox');
+      assert.equal(await boxes.count(), 3);
+      assert.equal(await boxes.nth(1).isDisabled(), true, 'câu sai đáp án không được chèn');
+      await a.win.screenshot({ path: path.join(SHOTS, '37-ai-questions-from-slide.png') });
+      await dlg.getByRole('button', { name: /Chèn 2 slide câu hỏi sau slide 3/ }).click();
+      assert.equal(await list.getByRole('button', { name: /^Slide \d+$/ }).count(), 8);
+      // Bỏ bớt 2 slide AI để bài ngắn gọn (giữ nguyên luồng chính); giáo viên có quyền xóa như mọi slide.
+      for (const n of [4, 4]) {
+        await list.getByRole('button', { name: `Slide ${n}` }).click();
+        await a.win.getByRole('button', { name: 'Xóa slide' }).click();
+      }
+      assert.equal(await list.getByRole('button', { name: /^Slide \d+$/ }).count(), 6);
+      await a.win.getByRole('button', { name: /^Lưu/ }).click();
+      await a.win.getByText('Đã lưu bài trình chiếu.').waitFor();
+      await list.getByRole('button', { name: 'Slide 3' }).click();
+      await a.win.screenshot({ path: path.join(SHOTS, '35-slide-editor-activities.png') });
+    });
+    // Thứ tự slide: 1 trang PDF 1 · 2 đám mây từ · 3 trang PDF 2 · 4 trắc nghiệm · 5 bình chọn · 6 trang PDF 3
+
+    await step('Trình chiếu → Mở lớp → mã QR là địa chỉ mạng của laptop', async () => {
+      const list = a.win.getByRole('complementary', { name: 'Danh sách slide' });
+      await list.getByRole('button', { name: 'Slide 1' }).click();
+      await a.win.getByRole('button', { name: 'Trình chiếu + lớp học' }).click();
+      const show = a.win.getByRole('dialog', { name: 'Trình chiếu' });
+      await show.getByRole('button', { name: 'Mở lớp cho học sinh (QR)' }).click();
+      await show.getByRole('button', { name: 'Mở lớp và hiện mã QR' }).click();
+      const code = (await show.getByTestId('join-code').textContent()).trim();
+      assert.match(code, /^\d{6}$/);
+      assert.equal((await show.getByTestId('join-url').textContent()).trim(), `http://${LAN}:${PORT}/join/`);
+      joinUrl = `http://${LAN}:${PORT}/join/?code=${code}`;
+      await show.getByRole('img', { name: /Mã QR vào lớp/ }).waitFor();
+      await show.getByText(/Đang gửi ảnh slide/).waitFor({ state: 'detached', timeout: 30_000 }).catch(() => undefined);
+      await a.win.screenshot({ path: path.join(SHOTS, '36-presenter-qr.png') });
+    });
+
+    await step('3 điện thoại quét QR, vào lớp, thấy đúng slide đang chiếu (ảnh trang PDF tải được)', async () => {
+      for (const name of ['Minh', 'Hà', 'Khoa']) {
+        const ctx = await browser.newContext({ ...devices['Pixel 7'] });
+        const p = await ctx.newPage();
+        const errors = [];
+        p.on('pageerror', (e) => errors.push(e.message));
+        await p.goto(joinUrl);
+        await p.getByText('ham-so-bac-hai').waitFor();
+        await p.getByLabel('Họ và tên của em').fill(name);
+        await p.getByRole('button', { name: 'Vào lớp' }).click();
+        await p.getByText('● Trực tiếp').waitFor();
+        await p.getByTestId('slide-pos').filter({ hasText: 'Slide 1/6' }).waitFor();
+        await p.waitForFunction(() => {
+          const i = document.querySelector('[data-testid="slide"] img');
+          return i && i.complete && i.naturalWidth >= 1900;
+        });
+        phones.push({ p, errors, name });
+      }
+      const show = a.win.getByRole('dialog', { name: 'Trình chiếu' });
+      await show.getByTestId('joined-count').filter({ hasText: '3' }).waitFor();
+      await phones[0].p.screenshot({ path: path.join(SHOTS, '38-phone-slide.png') });
+      await show.getByRole('button', { name: 'Bắt đầu trình chiếu →' }).click();
+    });
+
+    const show = () => a.win.getByRole('dialog', { name: 'Trình chiếu' });
+    const toolbar = () => show().getByRole('toolbar', { name: 'Điều khiển trình chiếu' });
+
+    await step('Đám mây từ: điện thoại chuyển theo slide, gửi từ; màn chiếu hiện đám mây; ẩn từ không phù hợp', async () => {
+      await a.win.keyboard.press('ArrowRight');
+      await toolbar().getByTestId('slide-number').filter({ hasText: '2/6' }).waitFor();
+      await toolbar().getByRole('button', { name: /Bắt đầu hoạt động/ }).click();
+      const words = [['Đối xứng', 'cong'], ['đối xứng'], ['xấu xí']];
+      for (const [i, ph] of phones.entries()) {
+        await ph.p.getByLabel('Từ khóa 1').waitFor();
+        for (const [k, w] of words[i].entries()) await ph.p.getByLabel(`Từ khóa ${k + 1}`).fill(w);
+        await ph.p.getByRole('button', { name: 'Gửi', exact: true }).click();
+        await ph.p.getByText('✓ Đã gửi').waitFor();
+      }
+      await show().getByTestId('live-count').filter({ hasText: '3/3' }).waitFor();
+      await toolbar().getByRole('button', { name: 'Kết quả (R)' }).click();
+      const res = show().getByRole('region', { name: 'Kết quả hoạt động' });
+      await res.getByTestId('word-cloud').getByText('Đối xứng').waitFor();
+      await res.getByText('Danh sách từ (ẩn từ không phù hợp)').click();
+      a.win.once('dialog', (d) => d.accept());
+      await res.getByRole('button', { name: 'Ẩn câu trả lời của Khoa' }).click();
+      await res.getByTestId('word-cloud').getByText('xấu xí').waitFor({ state: 'detached' });
+      await res.getByText('Danh sách từ (ẩn từ không phù hợp)').click();
+      await a.win.screenshot({ path: path.join(SHOTS, '39-presenter-word-cloud.png') });
+      await res.getByRole('button', { name: 'Đóng kết quả' }).click();
+    });
+
+    await step('Xem lại slide đã chiếu trên điện thoại, không xem trước slide chưa chiếu', async () => {
+      await a.win.keyboard.press('ArrowRight');
+      await phones[1].p.getByTestId('slide-pos').filter({ hasText: 'Slide 3/6' }).waitFor();
+      const p = phones[1].p;
+      assert.equal(await p.getByRole('button', { name: 'Slide sau' }).isDisabled(), true);
+      await p.getByRole('button', { name: 'Slide trước' }).click();
+      await p.getByRole('button', { name: 'Slide trước' }).click();
+      await p.getByTestId('slide-pos').filter({ hasText: 'Slide 1/6' }).waitFor();
+      await p.getByRole('button', { name: /Theo slide đang chiếu \(3\)/ }).click();
+      await p.getByTestId('slide-pos').filter({ hasText: 'Slide 3/6' }).waitFor();
+      const r = await p.evaluate(async () => {
+        const t = JSON.parse(localStorage.getItem('edu-live-join')).token;
+        return (await fetch('/api/play/slide/5', { headers: { 'X-Participant-Token': t } })).status;
+      });
+      assert.equal(r, 404);
+    });
+
+    await step('Trắc nghiệm: học sinh trả lời, không lộ đáp án; công bố → điện thoại thấy đúng/sai', async () => {
+      await a.win.keyboard.press('ArrowRight');
+      await toolbar().getByTestId('slide-number').filter({ hasText: '4/6' }).waitFor();
+      await toolbar().getByRole('button', { name: /Bắt đầu hoạt động/ }).click();
+      for (const [i, ph] of phones.entries()) {
+        await ph.p.getByText('Đỉnh của parabol').first().waitFor();
+        await ph.p.getByRole('button', { name: i < 2 ? /^A/ : /^B/ }).click();
+        await ph.p.getByRole('button', { name: 'Nộp bài' }).click();
+        await ph.p.getByText('✓ Đã nộp').waitFor();
+      }
+      await show().getByTestId('live-count').filter({ hasText: '3/3' }).waitFor();
+      await toolbar().getByRole('button', { name: 'Công bố đáp án (A)' }).click();
+      const res = show().getByRole('region', { name: 'Kết quả hoạt động' });
+      await res.getByText(/2.*đúng.*67%/).waitFor();
+      await phones[0].p.getByTestId('result').getByText(/Chính xác!/).waitFor();
+      await phones[2].p.getByTestId('result').getByText(/Chưa chính xác/).waitFor();
+      await a.win.screenshot({ path: path.join(SHOTS, '40-presenter-mcq-results.png') });
+      await phones[2].p.screenshot({ path: path.join(SHOTS, '41-phone-mcq-result.png') });
+      await res.getByRole('button', { name: 'Đóng kết quả' }).click();
+    });
+
+    await step('Bình chọn (không tính điểm) rồi kết thúc lớp khi thoát trình chiếu', async () => {
+      await a.win.keyboard.press('ArrowRight');
+      await toolbar().getByRole('button', { name: /Bắt đầu hoạt động/ }).click();
+      for (const [i, ph] of phones.entries()) {
+        await ph.p.getByText('Em hiểu bài đến đâu?').first().waitFor();
+        await ph.p.getByText('Không tính điểm').waitFor();
+        await ph.p.getByRole('button', { name: i === 0 ? /Cần xem lại/ : /Rất rõ/ }).click();
+        await ph.p.getByRole('button', { name: 'Gửi', exact: true }).click();
+      }
+      await show().getByTestId('live-count').filter({ hasText: '3/3' }).waitFor();
+      await toolbar().getByRole('button', { name: 'Dừng nhận câu trả lời (B)' }).click();
+      const res = show().getByRole('region', { name: 'Kết quả hoạt động' });
+      await res.getByText('2 · 67%').waitFor();
+      await a.win.keyboard.press('Escape');
+      await a.win.keyboard.press('Escape');
+      await a.win.getByRole('alertdialog', { name: 'Thoát trình chiếu' }).getByRole('button', { name: 'Kết thúc lớp và thoát' }).click();
+      await show().waitFor({ state: 'detached' });
+      await phones[0].p.getByText('Phiên học đã kết thúc').waitFor();
+      // Khảo sát không tính điểm: điểm tối đa chỉ gồm câu trắc nghiệm
+      await phones[0].p.getByTestId('summary-score').filter({ hasText: '0,25 / 0,25' }).waitFor();
+      await phones[2].p.getByTestId('summary-score').filter({ hasText: '0 / 0,25' }).waitFor();
+      for (const ph of phones) assert.deepEqual(ph.errors, [], `lỗi trang của ${ph.name}`);
+    });
+
+    await step('Phiên có trong "Lớp học trực tiếp" (đám mây từ, bình chọn hiển thị đúng)', async () => {
+      await a.nav('Lớp học tương tác trực tiếp');
+      await a.win.getByRole('button', { name: 'ham-so-bac-hai', exact: true }).first().click();
+      const qlist = a.win.getByRole('region', { name: 'Danh sách câu hỏi' });
+      await qlist.getByRole('button', { name: /^C1/ }).click();
+      await a.win.getByRole('region', { name: 'Hoạt động 1' }).getByTestId('word-cloud').getByText('Đối xứng').waitFor();
+      await qlist.getByRole('button', { name: /^C3/ }).click();
+      await a.win.getByRole('region', { name: 'Hoạt động 3' }).getByText('Em hiểu bài đến đâu?').waitFor();
+    });
+
+    await step('Xuất PowerPoint: slide ảnh trang PDF + slide hoạt động (đáp án trong ghi chú)', async () => {
+      await a.nav('Thiết kế bài trình chiếu');
+      await a.win.getByRole('button', { name: 'ham-so-bac-hai', exact: true }).click();
+      await a.stub([], out('bai-giang.pptx'));
+      await a.win.getByRole('button', { name: 'Xuất PowerPoint' }).click();
+      await a.win.getByText(/Đã xuất PowerPoint/).waitFor({ timeout: 60_000 });
+      assert.ok(statSync(out('bai-giang.pptx')).size > 20_000);
+      const zip = await JSZip.loadAsync(readFileSync(out('bai-giang.pptx')));
+      const slides = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
+      assert.equal(slides.length, 6);
+      const media = Object.keys(zip.files).filter((f) => f.startsWith('ppt/media/'));
+      assert.ok(media.length >= 3, `có ảnh trang PDF trong pptx (${media.length})`);
+      const s4 = await zip.file('ppt/slides/slide4.xml').async('string');
+      assert.match(s4, /Đỉnh của parabol/);
+      const notes = (await Promise.all(Object.keys(zip.files).filter((f) => /notesSlide\d+\.xml$/.test(f)).map((f) => zip.file(f).async('string')))).join('\n');
+      assert.match(notes, /Đáp án: A/);
+    });
+    console.log('E2E trình chiếu kèm lớp học (kiểu ClassPoint): TẤT CẢ ĐẠT');
+  } finally {
+    await browser.close().catch(() => undefined);
+    await a.app.close().catch(() => undefined);
+    ai.kill();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

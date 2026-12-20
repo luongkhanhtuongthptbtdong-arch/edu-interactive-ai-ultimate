@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { TYPE_LABELS } from '@edu/ai-engine';
+import { ITEM_LABELS, type LiveItemType } from '@edu/ai-engine';
 import { api, ApiError, watchSession, type SessionDetail, type SessionSummary, type User } from './api';
 import { MathText } from './MathText';
 import { addSlideWithText, insertPng, insertSvg, readyOffice, type Capabilities } from './office';
@@ -193,7 +193,7 @@ function SessionControl({ id, caps, onBack }: { id: string; caps: Capabilities; 
         {d.questions.map((q) => (
           <li key={q.id} className={`rounded-lg border bg-white p-2 ${d.currentQuestionId === q.id ? 'border-gold-500' : 'border-slate-200'}`} aria-label={`Câu ${q.seq}`}>
             <div className="flex items-center justify-between text-xs text-slate-500">
-              <span><b className="text-navy-900">Câu {q.seq}</b> · {TYPE_LABELS[q.question.type]}</span>
+              <span><b className="text-navy-900">Câu {q.seq}</b> · {ITEM_LABELS[q.question.type as LiveItemType]}</span>
               <span data-testid={`status-${q.seq}`}>{q.revealed ? 'Đã công bố' : q.status === 'open' ? 'Đang mở' : q.status === 'closed' ? 'Đã đóng' : 'Chưa mở'}</span>
             </div>
             <div className="my-1 line-clamp-3"><MathText text={q.question.stem} /></div>

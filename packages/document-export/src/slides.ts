@@ -1,5 +1,5 @@
 import katex from 'katex';
-import type { LessonPlan, Question } from '@edu/ai-engine';
+import { liveItemSchema, type LessonPlan, type LiveItem, type Question } from '@edu/ai-engine';
 import { z } from 'zod';
 import { esc } from './xml.js';
 
@@ -8,7 +8,7 @@ import { esc } from './xml.js';
  * trình chiếu trong ứng dụng, đo bố cục khi xuất PowerPoint và in PDF — nên bản xuất khớp với bản xem trước.
  */
 
-export const SLIDE_LAYOUTS = ['title', 'section', 'content', 'two_column', 'image', 'quiz'] as const;
+export const SLIDE_LAYOUTS = ['title', 'section', 'content', 'two_column', 'image', 'quiz', 'activity', 'picture'] as const;
 export type SlideLayout = (typeof SLIDE_LAYOUTS)[number];
 export const SLIDE_LAYOUT_LABELS: Record<SlideLayout, string> = {
   title: 'Trang tiêu đề',
@@ -17,7 +17,11 @@ export const SLIDE_LAYOUT_LABELS: Record<SlideLayout, string> = {
   two_column: 'Hai cột',
   image: 'Hình ảnh + nội dung',
   quiz: 'Câu hỏi trắc nghiệm',
+  activity: 'Hoạt động tương tác',
+  picture: 'Ảnh toàn trang (trang PDF)',
 };
+/** Slide học sinh trả lời trên điện thoại khi trình chiếu kèm lớp học. */
+export const isInteractiveSlide = (s: Pick<Slide, 'layout' | 'quiz' | 'activity'>) => (s.layout === 'quiz' && !!s.quiz) || (s.layout === 'activity' && !!s.activity);
 export const SLIDE_THEMES = ['light', 'navy'] as const;
 export type SlideTheme = (typeof SLIDE_THEMES)[number];
 
@@ -41,6 +45,8 @@ export const slideSchema = z.object({
   imageId: z.string().max(64).nullable().default(null),
   imageCaption: z.string().max(300).default(''),
   quiz: quizSchema.nullable().default(null),
+  /** Hoạt động tương tác (layout activity): câu hỏi có đáp án hoặc khảo sát (bình chọn, đám mây từ, trả lời mở). */
+  activity: liveItemSchema.nullable().default(null),
   notes: z.string().max(10000).default(''),
 });
 export type Slide = z.output<typeof slideSchema>;
@@ -103,6 +109,20 @@ export const SLIDE_CSS = `
 .edu-slide.t-navy .opt{border-color:#334A6B}
 .edu-slide .opt .lt{font-weight:bold;color:#D4A017;min-width:44px}
 .edu-slide .opt.correct.reveal{border-color:#16A34A;background:rgba(22,163,74,.14)}
+.edu-slide .opts.one{grid-template-columns:1fr}
+.edu-slide .opt .tf{margin-left:auto;font-weight:bold;white-space:nowrap}
+.edu-slide .opt .tf.ok{color:#16A34A}
+.edu-slide .opt .tf.no{color:#DC2626}
+.edu-slide .hint{margin-top:44px;display:flex;align-items:center;justify-content:center;gap:24px;border:4px dashed #CBD5E1;border-radius:24px;padding:40px;font-size:40px;color:#64748B}
+.edu-slide.t-navy .hint{border-color:#334A6B;color:#A8B6CC}
+.edu-slide .ans{margin-top:36px;border:4px solid #16A34A;background:rgba(22,163,74,.14);border-radius:20px;padding:22px 28px;font-size:40px}
+.edu-slide .phone{position:absolute;left:96px;bottom:36px;height:36px;font-size:24px;color:#64748B}
+.edu-slide .pairs{display:grid;grid-template-columns:1fr 1fr;gap:16px 40px;margin-top:28px;font-size:36px}
+.edu-slide.l-picture{background:#000}
+.edu-slide.l-picture .bar{display:none}
+.edu-slide .pic{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.edu-slide .pic img{width:${SLIDE_W}px;height:${SLIDE_H}px;object-fit:contain}
+.edu-slide .pic .noimg{font-size:40px;color:#94A3B8}
 .edu-slide .katex{font-size:1.05em}
 .edu-slide .math-error{color:#DC2626;font-family:monospace}
 `;
@@ -198,15 +218,111 @@ export function slideHtml(slide: Slide, theme: SlideTheme, opts: SlideRenderOpti
       inner = `${title}<div class="rule"></div><div class="body"><div class="blk para" data-k="q0" data-kind="para"${hasMath(q.question) ? ' data-math="1"' : ''}>${mathTextHtml(q.question)}</div><div class="opts">${opts2}</div></div>`;
       break;
     }
+    case 'activity':
+      inner = `${title}<div class="rule"></div><div class="body">${activityHtml(slide.activity, !!opts.reveal)}</div>${slide.activity ? '<div class="phone">📱 Học sinh trả lời trên điện thoại</div>' : ''}`;
+      break;
+    case 'picture': {
+      const img = opts.imageSrc
+        ? `<img data-k="img" src="${esc(opts.imageSrc)}" alt="${esc(slide.title || 'Trang trình chiếu')}">`
+        : `<div class="noimg">${slide.imageId ? 'Không tải được ảnh' : 'Chưa có ảnh'}</div>`;
+      return `<div class="${cls}"><div class="pic">${img}</div></div>`;
+    }
   }
   return `<div class="${cls}"><div class="bar"></div>${inner}${foot}</div>`;
+}
+
+const mathAttr = (t: string) => (hasMath(t) ? ' data-math="1"' : '');
+
+/** Chữ của ô phương án thứ i (data-k="o{i}") trong slide hoạt động — dùng chung cho HTML và PowerPoint. */
+export function activityOptionText(a: LiveItem | null, i: number): string | null {
+  if (!a) return null;
+  if (a.type === 'mcq' || a.type === 'poll') return a.options[i] !== undefined ? `${LETTERS[i]}. ${a.options[i]}` : null;
+  if (a.type === 'true_false') return a.statements[i] ? `${'abcdef'[i]}) ${a.statements[i]!.text}` : null;
+  return null;
+}
+
+function activityHtml(a: LiveItem | null, reveal: boolean): string {
+  if (!a) return '<div class="hint">Chưa chọn hoạt động</div>';
+  const stem = `<div class="blk para" data-k="q0" data-kind="para"${mathAttr(a.stem)}>${mathTextHtml(a.stem)}</div>`;
+  const opt = (i: number, cls: string, extra = '') => {
+    const t = activityOptionText(a, i)!;
+    const [lt, ...rest] = t.split(' ');
+    const body = rest.join(' ');
+    return `<div class="opt${cls}" data-k="o${i}"${mathAttr(body)}><span class="lt">${esc(lt!)}</span><span>${mathTextHtml(body)}</span>${extra}</div>`;
+  };
+  const hint = (icon: string, text: string) => `<div class="hint"><span>${icon}</span><span>${esc(text)}</span></div>`;
+  switch (a.type) {
+    case 'mcq':
+      return stem + `<div class="opts">${a.options.map((_, i) => opt(i, `${i === a.answerIndex ? ' correct' : ''}${reveal ? ' reveal' : ''}`)).join('')}</div>`;
+    case 'poll':
+      return stem + `<div class="opts">${a.options.map((_, i) => opt(i, '')).join('')}</div>`;
+    case 'true_false':
+      return stem + `<div class="opts one">${a.statements.map((st, i) => opt(i, '', reveal ? `<span class="tf ${st.correct ? 'ok' : 'no'}">${st.correct ? 'Đúng' : 'Sai'}</span>` : '')).join('')}</div>`;
+    case 'matching':
+      return stem + `<div class="pairs">${a.pairs.map((p, i) => `<div>${i + 1}. ${mathTextHtml(p.left)}</div><div>${mathTextHtml(reveal ? `→ ${p.right}` : '…')}</div>`).join('')}</div>`;
+    case 'short_answer':
+      return stem + (reveal ? `<div class="ans">Đáp án: ${mathTextHtml(a.answer)}</div>` : hint('✎', 'Nhập câu trả lời ngắn trên điện thoại'));
+    case 'fill_blank':
+      return stem + (reveal ? `<div class="ans">Đáp án: ${a.answers.map((x, i) => `(${i + 1}) ${mathTextHtml(x)}`).join('; ')}</div>` : hint('✎', 'Điền vào chỗ trống trên điện thoại'));
+    case 'essay':
+      return stem + hint('✎', 'Trình bày bài làm trên điện thoại');
+    case 'word_cloud':
+      return stem + hint('☁', a.maxWords > 1 ? `Gửi tối đa ${a.maxWords} từ khóa trên điện thoại` : 'Gửi một từ khóa trên điện thoại');
+    case 'open_text':
+      return stem + hint('💬', 'Viết câu trả lời trên điện thoại');
+  }
+}
+
+/**
+ * Bản slide gửi cho điện thoại học sinh: bỏ ghi chú người trình bày và mọi đáp án.
+ * Slide câu hỏi/hoạt động chỉ còn nội dung câu hỏi (học sinh trả lời trong thẻ câu hỏi riêng khi giáo viên mở).
+ */
+export function studentSafeSlide(slide: Slide): Slide {
+  const base = { ...slide, notes: '', quiz: null, activity: null };
+  if (slide.layout === 'quiz' || slide.layout === 'activity') {
+    const stem = slide.layout === 'quiz' ? slide.quiz?.question ?? '' : slide.activity?.stem ?? '';
+    const a = slide.activity;
+    const opts =
+      slide.layout === 'quiz'
+        ? (slide.quiz?.options ?? []).map((o, i) => `${LETTERS[i]}. ${o}`)
+        : a && (a.type === 'mcq' || a.type === 'poll')
+          ? a.options.map((o, i) => `${LETTERS[i]}. ${o}`)
+          : a?.type === 'true_false'
+            ? a.statements.map((x, i) => `${'abcdef'[i]}) ${x.text}`)
+            : [];
+    const body = [stem, ...opts].map((l) => l.replace(/\n+/g, ' ')).join('\n');
+    return slideSchema.parse({ ...base, layout: 'content', title: slide.title || 'Hoạt động', body, body2: '', imageId: null, imageCaption: '' });
+  }
+  if (slide.layout === 'picture') return slideSchema.parse({ ...base, body: '', body2: '' });
+  return slideSchema.parse(base);
 }
 
 let n = 0;
 export const newSlideId = () => `s${Date.now().toString(36)}${(n++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export function blankSlide(layout: SlideLayout = 'content'): Slide {
-  return slideSchema.parse({ id: newSlideId(), layout, quiz: layout === 'quiz' ? { question: '', options: ['', '', '', ''], answerIndex: 0 } : null });
+  return slideSchema.parse({ id: newSlideId(), layout, title: layout === 'activity' ? 'Hoạt động' : '', quiz: layout === 'quiz' ? { question: '', options: ['', '', '', ''], answerIndex: 0 } : null });
+}
+
+/** Câu hỏi (mọi dạng) hoặc khảo sát → slide hoạt động; đáp án và lời giải đưa vào ghi chú người trình bày. */
+/** Ghi chú đáp án / lời giải của hoạt động (chỉ cho giáo viên: ghi chú người trình bày, PowerPoint). */
+export function activityAnswerNotes(item: LiveItem): string[] {
+  const notes: string[] = [];
+  if (item.type === 'mcq') notes.push(`Đáp án: ${LETTERS[item.answerIndex] ?? '?'}`);
+  else if (item.type === 'true_false') notes.push(`Đáp án: ${item.statements.map((x, i) => `${'abcdef'[i]}) ${x.correct ? 'Đúng' : 'Sai'}`).join('; ')}`);
+  else if (item.type === 'short_answer') notes.push(`Đáp án: ${item.answer}`);
+  else if (item.type === 'fill_blank') notes.push(`Đáp án: ${item.answers.join('; ')}`);
+  else if (item.type === 'matching') notes.push(`Đáp án: ${item.pairs.map((p) => `${p.left} → ${p.right}`).join('; ')}`);
+  else if (item.type === 'essay') notes.push(`Bài làm mẫu: ${item.sampleAnswer}`);
+  if ('explanation' in item && item.explanation) notes.push(`Giải thích: ${item.explanation}`);
+  return notes.filter((n) => !/^(Đáp án|Bài làm mẫu|Giải thích): *$/.test(n));
+}
+
+export function activitySlide(item: LiveItem, title = 'Hoạt động'): Slide {
+  const notes = activityAnswerNotes(item);
+  // Hoạt động có thể còn là bản nháp (đề trống) khi giáo viên vừa bấm thêm: không kiểm tra ở đây;
+  // khi lưu, deckSchema và activityProblems sẽ chặn hoạt động chưa hợp lệ.
+  return { ...slideSchema.parse({ id: newSlideId(), layout: 'activity', title, notes: notes.join('\n') }), activity: item };
 }
 
 /** Câu trắc nghiệm trong ngân hàng → slide câu hỏi (đáp án và lời giải đưa vào ghi chú người trình bày). */

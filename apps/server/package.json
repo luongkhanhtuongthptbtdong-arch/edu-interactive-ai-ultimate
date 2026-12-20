@@ -13,6 +13,7 @@
   "dependencies": {
     "@edu/ai-engine": "workspace:*",
     "@edu/database": "workspace:*",
+    "@edu/document-export": "workspace:*",
     "@edu/license": "workspace:*",
     "@edu/shared": "workspace:*",
     "cors": "^2.8.6",

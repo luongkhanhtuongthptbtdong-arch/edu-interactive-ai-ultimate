@@ -1,6 +1,6 @@
 # PROJECT STATUS — EDU INTERACTIVE AI ULTIMATE
 
-Cập nhật: 2026-12-18 · Phiên bản: 0.2.0 (chưa gắn thẻ phát hành)
+Cập nhật: 2026-12-20 · Phiên bản: 0.2.0 (chưa gắn thẻ phát hành)
 
 Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · 🟢 Đã chạy thử · 🟡 Đã lập trình, chưa kiểm thử đầy đủ · ⛔ Chưa triển khai do thiếu dịch vụ/môi trường · ⬜ Chưa làm
 
@@ -15,6 +15,7 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 | 6 – PowerPoint & SCORM | **Hoàn thành phần lõi** — gói SCORM 1.2 / 2004 3rd Edition (manifest hợp lệ theo XSD chính thức, **đã kiểm thử trên Moodle 4.5 thật**: điểm vào sổ điểm); PowerPoint Add-in Office.js (manifest XML + task pane riêng do máy chủ phục vụ). **Add-in chưa được thử trong Microsoft PowerPoint thật** (môi trường không có PowerPoint; kiểm thử dùng Office.js giả lập). |
 | 7 – Hoàn thiện | **Hoàn thành** — bộ cài Windows (build + kiểm tra tĩnh + cài/chạy/gỡ tự động trên Windows trong CI), biểu tượng, kiểm thử tải (sửa lỗi giới hạn tốc độ), rà soát bảo mật, tài liệu phát hành, hồi quy toàn bộ |
 | Bổ sung – Lớp học trên máy này | **Đã lập trình và kiểm thử tự động** — máy chủ lớp học chạy ngay trong ứng dụng (không cần VPS), học sinh cùng Wi-Fi quét QR; mã kích hoạt ngoại tuyến do chủ sở hữu ký. **Chưa thử với điện thoại thật qua Wi-Fi thật**; tường lửa Windows mới thử trên Windows Server trong CI |
+| Bổ sung – Bài giảng tương tác kiểu ClassPoint | **Đã lập trình và kiểm thử tự động** — nhập bài giảng PDF, slide hoạt động (trắc nghiệm, Đúng/Sai, trả lời ngắn, đám mây từ, bình chọn, trả lời mở), AI tạo câu hỏi từ slide, trình chiếu kèm lớp học (QR, kết quả, công bố đáp án), điện thoại học sinh nhận slide và tự chuyển theo giáo viên. **Chưa thử với điện thoại thật**; chưa nhập trực tiếp .pptx (phải lưu sang PDF) |
 
 ## Giai đoạn 1 — chi tiết
 | Chức năng | Trạng thái | Bằng chứng |
@@ -221,6 +222,25 @@ Giáo viên không cần máy chủ: ứng dụng tự chạy toàn bộ máy ch
 
 **Giới hạn (nói rõ với người dùng trong ứng dụng và `docs/GIAO_VIEN_LOP_HOC.md`):** học sinh phải cùng mạng với laptop; Wi-Fi bật "cách ly thiết bị" thì phải dùng điểm phát Wi-Fi; mã ngoại tuyến không thu hồi được trước hạn; HTTP (không mã hóa) trong mạng nội bộ; không có PowerPoint Add-in ở chế độ này; AI vẫn cần Internet + API key của giáo viên.
 
+## Bổ sung — Bài giảng tương tác kiểu ClassPoint (0.2.0)
+Giáo viên chiếu bài giảng, xen slide hoạt động; học sinh quét QR một lần, điện thoại nhận slide đang chiếu và trả lời ở slide hoạt động. Chạy ở cả chế độ "Lớp học trên máy này" và máy chủ của trường.
+
+| Chức năng | Trạng thái | Bằng chứng |
+|---|---|---|
+| Hoạt động khảo sát không chấm điểm: bình chọn, đám mây từ (1–3 từ, gộp chữ hoa/thường/dấu câu, mỗi học sinh tính một lần), trả lời mở; không tính vào điểm, thống kê, CSV | ✅ | `packages/ai-engine/test/activities.test.ts` (4 test); `apps/server/test/presentation.test.ts` |
+| Phiên gắn bài trình chiếu: slide lưu trong phiên đã **lọc ghi chú và đáp án**; giáo viên chuyển slide qua WebSocket; học sinh xem lại slide đã chiếu, **không xem trước** slide chưa chiếu (404); ảnh slide lưu trong bảng `live_assets` (kiểm tra chữ ký tệp PNG/JPEG/WebP, ≤ 6 MB/ảnh, ≤ 300 ảnh/120 MB mỗi phiên), chỉ học sinh của phiên tải được | ✅ | `presentation.test.ts` 4 test, đạt trên PostgreSQL thật và PGlite; toàn bộ 60 test máy chủ đạt |
+| Nhập bài giảng PDF (vẽ từng trang trong ứng dụng bằng `unpdf`, ≤ 200 trang, ảnh JPEG 1920×1080) + giữ chữ của trang cho AI | ✅ | E2E bước 3 (PDF 3 trang tạo bằng mã, kiểm tra ảnh ≥ 1900 px và chữ trang) |
+| Soạn slide hoạt động; AI tạo câu hỏi từ slide dùng lại bước kiểm chứng: câu sai đáp án bị khóa, không chèn được | ✅ (AI giả lập) | E2E bước 4–5; **chưa thử với OpenAI/Gemini thật** |
+| Trình chiếu + lớp học: mở lớp, QR toàn màn hình, phím tắt B/R/A/Q, đếm học sinh trả lời, biểu đồ, đám mây từ, ẩn câu trả lời (ghi nhật ký `live.response_delete`), kết thúc lớp | ✅ | E2E bước 6–12 với 3 "điện thoại" Pixel 7 qua IP mạng của máy |
+| Trang học sinh: nhận slide (cả ảnh trang PDF), tự chuyển theo giáo viên, nút Slide trước/sau, giao diện bình chọn, đám mây từ, trả lời mở | ✅ | E2E bước 7–11; ảnh `docs/screenshots/38,41-*.png` |
+| Xuất PowerPoint: slide trang PDF là ảnh toàn trang; slide hoạt động có câu hỏi, đáp án lấy từ hoạt động hiện tại vào ghi chú | ✅ | E2E bước 13 (6 slide, ≥ 3 ảnh, có "Đáp án: A" trong ghi chú) |
+| Tự kiểm tra trên bản cài (`--self-test-local-server`): thêm 7 bước về slide (tạo phiên có slide, tải ảnh, điện thoại nhận slide + ảnh, chặn xem trước, theo slide, gửi đám mây từ) | ✅ (Linux) · CI Windows | Chạy từ mã nguồn: **17/17 bước** |
+| Hồi quy | ✅ | 187 test (27 tệp); E2E desktop, ai, phase3, phase4 (cập nhật theo giao diện trình chiếu mới), phase5, phase6, addin, local: tất cả đạt |
+
+**Lỗi phát hiện nhờ E2E (đã sửa):** (1) sau khi đóng bảng QR/kết quả, phím mũi tên không chuyển slide vì tiêu điểm rơi khỏi khung trình chiếu ⇒ nghe phím ở cửa sổ; (2) bấm "thêm hoạt động" không có tác dụng vì bản nháp có đề trống bị kiểm tra quá sớm ⇒ chỉ kiểm tra khi lưu; (3) ghi chú đáp án của câu soạn tay bị trống khi xuất PowerPoint ⇒ lấy đáp án từ hoạt động lúc xuất; (4) dòng "Học sinh trả lời trên điện thoại" đè lên số trang.
+
+**Giới hạn:** chưa nhập trực tiếp .pptx (lưu sang PDF; hiệu ứng động không giữ); PDF chỉ là ảnh nên không sửa chữ trên trang được (thêm slide mới thì được); chưa có hoạt động vẽ/ghim trên ảnh như ClassPoint; chưa thử điện thoại thật.
+
 ## Lệnh tái hiện kiểm thử
 ```bash
 pnpm build && pnpm typecheck && pnpm lint && pnpm test   # 169 test / 22 file (test SCORM cần xmllint + Chromium của Playwright) (cần PostgreSQL, xem README; test LibreOffice tự bỏ qua nếu không có soffice)
@@ -240,6 +260,7 @@ pnpm --filter @edu/desktop dist:win-from-linux && pnpm test:packaging:win   # b�
 # Lớp học trên máy này (không cần server/PostgreSQL):
 TEST_DB_DRIVER=pglite pnpm vitest run apps/server   # 56 test máy chủ trên PostgreSQL nhúng
 pnpm test:e2e:local                              # 10 bước: kích hoạt ngoại tuyến + 3 điện thoại qua IP mạng
+pnpm test:e2e:classpoint                         # 13 bước: nhập PDF → hoạt động → AI (giả lập, tự chạy) → 3 điện thoại theo slide → xuất PPTX
 pnpm test:load:local -- --students 60 --questions 8
 # Bản đóng gói: EDU_SELF_TEST_OUT=kq.json apps/desktop/release/linux-unpacked/edu-interactive --self-test-local-server
 # Bản đóng gói: pnpm --filter @edu/desktop dist:linux-dir rồi EDU_E2E_PACKAGED=$PWD/apps/desktop/release/linux-unpacked/edu-interactive pnpm test:e2e:phase6
@@ -261,6 +282,7 @@ pnpm test:load:local -- --students 60 --questions 8
 - Giai đoạn 7: `apps/desktop/build-resources/icon.{ico,png}`, `apps/desktop/scripts/dist-win-linux.cjs`, `tests/packaging/{verify-win-installer.py,windows-install-smoke.ps1}`, `tests/load/live-load.mjs`, `apps/server/test/ratelimit.test.ts`, `docs/{SECURITY,LOAD_TEST}.md`, `CHANGELOG.md`
 - Giai đoạn 2: `packages/ai-engine/src/*`, `packages/database/migrations/002_ai.sql`, `apps/server/src/{services/ai-service,routes/ai,lib/secret-box,middleware/license}.ts`, `apps/desktop/electron/{doc-extract,content-store}.ts`, `apps/desktop/src/pages/{AiSettingsPage,LessonAiPage,QuestionBankPage}.tsx`, `apps/desktop/src/components/{MathText,LessonPlanView,QuestionView,QuestionEditor,SourceDocPicker}.tsx`, `tests/e2e/{ai.e2e.cjs,mock-ai-server.mjs}` (mock CHỈ dùng kiểm thử)
 
+- Bài giảng tương tác: `packages/ai-engine/src/activities.ts`, `packages/database/migrations/004_presentation.sql`, `packages/document-export/src/slides.ts` (slide hoạt động, ảnh toàn trang, lọc slide cho học sinh), `apps/server/src/routes/live.ts`, `apps/desktop/src/components/{ClassPresenter,ActivityEditor,ActivityResults,AiSlideQuestions}.tsx`, `apps/desktop/src/lib/pdf-import.ts`, `apps/student-web/src/{App,SlideView}.tsx`, `tests/e2e/classpoint.e2e.cjs`, `tests/fixtures/make-lesson-pdf.cjs`
 - Lớp học trên máy này: `packages/database/src/pglite.ts`, `apps/server/src/local/{local-server,lan}.ts`, `packages/license/src/offline.ts`, `apps/desktop/electron/{local-mode,owner-tools,firewall,self-test}.ts`, `apps/desktop/scripts/prepare-local.mjs`, `apps/desktop/src/pages/{ModePage,LocalActivationPage,OwnerToolsPage}.tsx`, `apps/desktop/src/components/LocalClassPanel.tsx`, `tests/e2e/local-classroom.e2e.cjs`, `tests/load/local-load.ts`, `docs/GIAO_VIEN_LOP_HOC.md`
 
 ## Lỗi/hạn chế còn tồn tại
@@ -280,6 +302,8 @@ pnpm test:load:local -- --students 60 --questions 8
 12. Sửa lỗi phát hiện trong Giai đoạn 4: nhật ký `ai_usage` ghi song song nên thứ tự lần thử (chính → dự phòng) có thể đảo ⇒ nay ghi tuần tự (test `ai.test.ts` từng chập chờn vì lỗi này).
 
 13. PowerPoint Add-in chưa thử trong PowerPoint thật; manifest chưa qua công cụ kiểm tra chính thức của Microsoft (xem Giai đoạn 6).
+
+15. Bài giảng tương tác: chưa nhập trực tiếp .pptx (lưu sang PDF trước); chưa thử điện thoại thật; AI tạo câu hỏi từ slide chỉ thử với máy chủ AI giả lập.
 
 14. Lớp học trên máy này: chưa thử điện thoại thật qua Wi-Fi/điểm phát thật; hộp thoại UAC khi mở tường lửa chưa thử tay trên Windows 10/11 (CI chạy với quyền quản trị, không có hộp thoại). Máy chủ nhúng dùng khoảng 0,5 GB RAM khi mở lớp.
 
