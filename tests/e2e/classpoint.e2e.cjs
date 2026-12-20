@@ -19,6 +19,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const JSZip = require(require.resolve('jszip', { paths: [path.resolve(__dirname, '../../apps/desktop')] }));
 const { makeLessonPdf, LESSON } = require('../fixtures/make-lesson-pdf.cjs');
+const { makeLessonPptx } = require('../fixtures/make-lesson-pptx.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const DESKTOP = path.join(ROOT, 'apps/desktop');
@@ -117,7 +118,7 @@ async function launch(extra) {
       writeFileSync(out('ham-so-bac-hai.pdf'), makeLessonPdf(LESSON));
       await a.nav('Thiết kế bài trình chiếu');
       await a.stub([out('ham-so-bac-hai.pdf')], out('x'));
-      await a.win.getByRole('button', { name: 'Nhập bài giảng PDF' }).click();
+      await a.win.getByRole('button', { name: 'Nhập bài giảng (PowerPoint, PDF)' }).click();
       await a.win.getByLabel('Tên bài trình chiếu').waitFor({ timeout: 60_000 });
       assert.equal(await a.win.getByLabel('Tên bài trình chiếu').inputValue(), 'ham-so-bac-hai');
       const list = a.win.getByRole('complementary', { name: 'Danh sách slide' });
@@ -337,6 +338,56 @@ async function launch(extra) {
       assert.match(s4, /Đỉnh của parabol/);
       const notes = (await Promise.all(Object.keys(zip.files).filter((f) => /notesSlide\d+\.xml$/.test(f)).map((f) => zip.file(f).async('string')))).join('\n');
       assert.match(notes, /Đáp án: A/);
+    });
+
+    // Nhập PowerPoint trực tiếp. Môi trường kiểm thử (Linux) không có Microsoft PowerPoint: thử bằng LibreOffice
+    // và bằng cách tự đọc tệp khi máy không có phần mềm chuyển đổi.
+    writeFileSync(out('Bài giảng hàm số.pptx'), await makeLessonPptx());
+    const relaunch = async (converters) => {
+      await a.app.close();
+      a = await launch({ EDU_EXTRA_PUBLIC_KEYS_FILE: out('owner-public.pem'), EDU_DEV_PPTX_CONVERTERS: converters });
+      step.win = a.win;
+      await a.win.getByText('Lớp học trên máy này').waitFor({ timeout: 60_000 });
+      await a.nav('Thiết kế bài trình chiếu');
+      await a.stub([out('Bài giảng hàm số.pptx')], out('x'));
+      await a.win.getByRole('button', { name: 'Nhập bài giảng (PowerPoint, PDF)' }).click();
+      await a.win.getByLabel('Tên bài trình chiếu').waitFor({ timeout: 240_000 });
+      assert.equal(await a.win.getByLabel('Tên bài trình chiếu').inputValue(), 'Bài giảng hàm số');
+      return a.win.getByRole('complementary', { name: 'Danh sách slide' });
+    };
+
+    await step('Nhập PowerPoint (.pptx) bằng LibreOffice trên máy: giữ hình thức, bỏ slide ẩn, chữ + ghi chú lấy từ tệp', async () => {
+      const list = await relaunch('libreoffice');
+      await a.win.getByText(/Đã nhập 3 slide bằng LibreOffice trên máy — giữ nguyên hình thức/).waitFor();
+      await a.win.getByText(/Đã bỏ qua 1 slide đang ẩn/).waitFor();
+      assert.equal(await list.getByRole('button', { name: /^Slide \d+$/ }).count(), 3);
+      await list.getByRole('button', { name: 'Slide 2' }).click();
+      assert.equal(await a.win.getByLabel('Tiêu đề', { exact: true }).inputValue(), 'Định nghĩa');
+      assert.match(await a.win.getByLabel(/Văn bản của trang/).inputValue(), /- Hàm số y = ax² \+ bx \+ c với a ≠ 0/);
+      assert.equal(await a.win.getByLabel('Ghi chú người trình bày').inputValue(), 'Nhấn mạnh điều kiện a ≠ 0.');
+      await a.win.waitForFunction(() => {
+        const i = document.querySelector('.edu-slide.l-picture img');
+        return i && i.complete && i.naturalWidth >= 1900;
+      });
+      await list.getByRole('button', { name: 'Slide 3' }).click();
+      assert.equal(await a.win.getByLabel('Ghi chú người trình bày').inputValue(), 'Vẽ bảng giá trị trước khi vẽ đồ thị.');
+      await a.win.screenshot({ path: path.join(SHOTS, '42-import-pptx.png') });
+      await a.win.getByRole('button', { name: /^Lưu/ }).click();
+      await a.win.getByText('Đã lưu bài trình chiếu.').waitFor();
+    });
+
+    await step('Máy không có PowerPoint/LibreOffice: tự đọc tệp .pptx (chữ, ảnh, ghi chú), báo rõ bố cục gốc không giữ được', async () => {
+      const list = await relaunch('');
+      await a.win.getByText(/Máy chưa có Microsoft PowerPoint hoặc LibreOffice nên chỉ lấy được chữ, ảnh và ghi chú của 3 slide/).waitFor();
+      assert.equal(await list.getByRole('button', { name: /^Slide \d+$/ }).count(), 3);
+      assert.equal(await a.win.getByLabel('Bố cục').inputValue(), 'title');
+      await list.getByRole('button', { name: 'Slide 3' }).click();
+      assert.equal(await a.win.getByLabel('Bố cục').inputValue(), 'image');
+      await a.win.locator('.edu-slide.l-image img').first().waitFor();
+      assert.equal(await a.win.getByLabel('Ghi chú người trình bày').inputValue(), 'Vẽ bảng giá trị trước khi vẽ đồ thị.');
+      await a.win.screenshot({ path: path.join(SHOTS, '43-import-pptx-text-only.png') });
+      await a.win.getByRole('button', { name: /^Lưu/ }).click();
+      await a.win.getByText('Đã lưu bài trình chiếu.').waitFor();
     });
     console.log('E2E trình chiếu kèm lớp học (kiểu ClassPoint): TẤT CẢ ĐẠT');
   } finally {

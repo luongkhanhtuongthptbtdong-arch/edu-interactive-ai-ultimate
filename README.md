@@ -2,7 +2,7 @@
 
 Nền tảng AI tương tác dành cho giáo viên phổ thông — ứng dụng Windows 10/11 (64-bit) với hệ thống bản quyền tập trung do một chủ sở hữu duy nhất (Super Admin) quản lý.
 
-> **Trạng thái: đủ 7 giai đoạn đã lập trình và kiểm thử tự động** (187 unit/integration test + 9 bộ E2E, 92 bước).
+> **Trạng thái: đủ 7 giai đoạn đã lập trình và kiểm thử tự động** (195 unit/integration test + 9 bộ E2E, 94 bước).
 > Đã kiểm thử tải 60–180 học sinh đồng thời và rà soát bảo mật. Bộ cài Windows NSIS + Portable đã build và kiểm tra tĩnh.
 > **Chưa thử trên môi trường thật**: dùng thử bằng tay trên Windows 10/11 (cài/gỡ đã kiểm thử tự động trên Windows Server trong CI), Microsoft Word/PowerPoint thật (add-in mới kiểm thử với Office.js giả lập), OpenAI/Gemini thật (chưa có API key), điện thoại học sinh qua Wi-Fi trường.
 > Chi tiết và bằng chứng: [PROJECT_STATUS.md](PROJECT_STATUS.md). Ứng dụng hiển thị trung thực trạng thái, không có nút giả.
@@ -12,7 +12,7 @@ Nền tảng AI tương tác dành cho giáo viên phổ thông — ứng dụng
 **Giáo viên chỉ cần ứng dụng:** chọn *Dùng ngay trên máy này*, dán mã kích hoạt, tạo phiên. Học sinh bắt cùng Wi-Fi với laptop và quét QR là vào làm bài.
 Hướng dẫn 1 trang (gồm phần chủ sở hữu cấp mã): **[docs/GIAO_VIEN_LOP_HOC.md](docs/GIAO_VIEN_LOP_HOC.md)**.
 
-**Bài giảng tương tác (kiểu ClassPoint):** nhập bài PowerPoint (lưu thành PDF), chèn slide hoạt động (trắc nghiệm, đám mây từ, bình chọn…) hoặc để AI tạo câu hỏi từ nội dung slide, rồi bấm *Trình chiếu + lớp học*. Học sinh quét QR một lần; điện thoại nhận slide đang chiếu và trả lời ở slide hoạt động.
+**Bài giảng tương tác (kiểu ClassPoint):** nhập trực tiếp bài PowerPoint (.pptx) hoặc PDF, chèn slide hoạt động (trắc nghiệm, đám mây từ, bình chọn…) hoặc để AI tạo câu hỏi từ nội dung slide, rồi bấm *Trình chiếu + lớp học*. Học sinh quét QR một lần; điện thoại nhận slide đang chiếu và trả lời ở slide hoạt động.
 
 Máy chủ riêng ([docs/VPS_SETUP.md](docs/VPS_SETUP.md)) chỉ cần khi muốn học sinh làm bài từ nhà qua Internet, quản lý bản quyền tập trung (thu hồi tức thì) hoặc dùng PowerPoint Add-in.
 

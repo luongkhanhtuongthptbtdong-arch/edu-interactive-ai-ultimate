@@ -13,7 +13,7 @@ import { BankBrowser } from '../components/BankBrowser';
 import { ActivityEditor, blankItem } from '../components/ActivityEditor';
 import { AiSlideQuestions } from '../components/AiSlideQuestions';
 import { ClassPresenter, activityProblems } from '../components/ClassPresenter';
-import { pdfToSlides } from '../lib/pdf-import';
+import { presentationToSlides } from '../lib/pdf-import';
 import { fmtDate } from '../lib/format';
 
 /** Thêm nhanh slide hoạt động (kiểu ClassPoint). */
@@ -23,7 +23,7 @@ type DeckRow = { id: string; title: string; subject: string; grade: number | nul
 
 export function SlidesPage() {
   const [rows, setRows] = useState<DeckRow[] | null>(null);
-  const [editing, setEditing] = useState<{ id: string | null; deck: Deck } | null>(null);
+  const [editing, setEditing] = useState<{ id: string | null; deck: Deck; notice?: { kind: 'success' | 'warn'; text: string } } | null>(null);
   const [lessonPick, setLessonPick] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [pdf, setPdf] = useState<{ done: number; total: number } | null>(null);
@@ -46,18 +46,23 @@ export function SlidesPage() {
       id: null,
       deck: { title: 'Bài trình chiếu mới', subject: 'Toán', grade: 10, theme: 'light', slides: [{ ...blankSlide('title'), title: 'Tên bài học', subtitle: 'Môn – Lớp' }] },
     });
-  // Nhập bài giảng có sẵn: PowerPoint → File → Save As → PDF, rồi chọn tệp PDF ở đây.
-  const fromPdf = async () => {
+  // Nhập bài giảng có sẵn: PowerPoint (.pptx, .ppt) hoặc PDF.
+  const fromFile = async () => {
     setErr(null);
     try {
-      const f = await local(edu().decks.pickPdf());
-      if (!f) return;
+      const pick = edu().decks.pickPresentation();
       setPdf({ done: 0, total: 0 });
-      const r = await pdfToSlides(f.data, (done, total) => setPdf({ done, total }));
-      setEditing({ id: null, deck: { title: f.fileName.replace(/\.pdf$/i, '').slice(0, 300) || 'Bài giảng', subject: '', grade: null, theme: 'light', slides: r.slides } });
-      if (r.truncated) setErr(`PDF có ${r.pages} trang; đã nhập ${r.slides.length} trang đầu.`);
+      const f = await local(pick);
+      if (!f) return;
+      const r = await presentationToSlides(f, (done, total) => setPdf({ done, total }));
+      const title = f.fileName.replace(/\.(pptx?|pdf)$/i, '').slice(0, 300) || 'Bài giảng';
+      setEditing({
+        id: null,
+        deck: { title, subject: '', grade: null, theme: 'light', slides: r.slides },
+        notice: r.notices.length ? { kind: r.warn ? 'warn' : 'success', text: r.notices.join(' ') } : undefined,
+      });
     } catch (e) {
-      setErr(`Không nhập được PDF: ${(e as Error).message}`);
+      setErr(`Không nhập được bài giảng: ${(e as Error).message}`);
     } finally {
       setPdf(null);
     }
@@ -89,8 +94,8 @@ export function SlidesPage() {
         subtitle="Soạn slide có công thức, hình ảnh và hoạt động tương tác (trắc nghiệm, đám mây từ, bình chọn...); trình chiếu kèm lớp học — học sinh quét QR, nhận slide và trả lời trên điện thoại; xuất PowerPoint (.pptx) và PDF."
         actions={
           <div className="flex flex-wrap gap-2">
-            <button className="btn-ghost" onClick={() => void fromPdf()} disabled={!!pdf} title="Trong PowerPoint: File → Save As → PDF, rồi chọn tệp PDF">
-              {pdf ? <Spinner /> : <FileUp className="h-4 w-4" />} {pdf ? `Đang nhập ${pdf.done}/${pdf.total || '…'} trang` : 'Nhập bài giảng PDF'}
+            <button className="btn-ghost" onClick={() => void fromFile()} disabled={!!pdf} title="Chọn tệp PowerPoint (.pptx, .ppt) hoặc PDF">
+              {pdf ? <Spinner /> : <FileUp className="h-4 w-4" />} {pdf ? (pdf.total ? `Đang nhập ${pdf.done}/${pdf.total} slide` : 'Đang mở bài giảng…') : 'Nhập bài giảng (PowerPoint, PDF)'}
             </button>
             <button className="btn-ghost" onClick={() => setLessonPick(true)}><FilePlus2 className="h-4 w-4" /> Tạo từ giáo án</button>
             <button className="btn-primary" onClick={create}><Plus className="h-4 w-4" /> Bài trình chiếu mới</button>
@@ -101,7 +106,7 @@ export function SlidesPage() {
       {!rows ? (
         <Spinner />
       ) : rows.length === 0 ? (
-        <Alert>Chưa có bài trình chiếu. Bấm "Bài trình chiếu mới", "Tạo từ giáo án", hoặc "Nhập bài giảng PDF" (bài PowerPoint có sẵn: File → Save As → PDF) để bắt đầu.</Alert>
+        <Alert>Chưa có bài trình chiếu. Bấm "Bài trình chiếu mới", "Tạo từ giáo án", hoặc "Nhập bài giảng (PowerPoint, PDF)" để dùng bài PowerPoint có sẵn.</Alert>
       ) : (
         <div className="card">
           <table className="table">
@@ -166,13 +171,13 @@ function useWidth<T extends HTMLElement>() {
   return [ref, w] as const;
 }
 
-function Editor({ initial, onClose }: { initial: { id: string | null; deck: Deck }; onClose: () => void }) {
+function Editor({ initial, onClose }: { initial: { id: string | null; deck: Deck; notice?: { kind: 'success' | 'warn'; text: string } }; onClose: () => void }) {
   const [id, setId] = useState(initial.id);
   const [deck, setDeck] = useState<Deck>(initial.deck);
   const [sel, setSel] = useState(0);
   const [dirty, setDirty] = useState(initial.id === null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ kind: 'success' | 'error' | 'warn'; text: string; path?: string } | null>(null);
+  const [msg, setMsg] = useState<{ kind: 'success' | 'error' | 'warn'; text: string; path?: string } | null>(initial.notice ?? null);
   const [presenting, setPresenting] = useState<number | null>(null);
   const [imgPick, setImgPick] = useState(false);
   const [quizPick, setQuizPick] = useState(false);

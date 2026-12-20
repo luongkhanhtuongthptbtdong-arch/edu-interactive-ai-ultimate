@@ -13,7 +13,7 @@ import { LicenseGuard, type AppMode } from './license-guard.js';
 import { LocalClassroom } from './local-mode.js';
 import { OwnerTools } from './owner-tools.js';
 import { allowFirewall, firewallStatus } from './firewall.js';
-import { selfTestFirewall, selfTestLocalServer, writeResult } from './self-test.js';
+import { selfTestFirewall, selfTestLocalServer, selfTestPptx, writeResult } from './self-test.js';
 import { machineCode } from '@edu/license';
 import { ContentStore } from './content-store.js';
 import { extractDocument } from './doc-extract.js';
@@ -25,6 +25,7 @@ import { DeckStore } from './deck-store.js';
 import { buildScorm, SCORM_VERSIONS } from '@edu/scorm';
 import { loadScormAssets } from '@edu/scorm/node';
 import { LiveSocket } from './live-socket.js';
+import { ALL_CONVERTERS, importPresentation, type Converter } from './pptx-import.js';
 import { buildPptx, MEASURE_JS, type MeasuredBox, type SlideImage } from './slides-export.js';
 
 const isDev = !app.isPackaged && !!process.env.VITE_DEV_SERVER_URL;
@@ -609,15 +610,35 @@ async function bootstrap() {
   ipcMain.handle('slides:image', safe((libraryId: unknown) => slideImage(str(libraryId, 64)).data));
   // Nhập bài giảng có sẵn: giáo viên lưu PowerPoint thành PDF; trang PDF được vẽ thành ảnh ở cửa sổ ứng dụng rồi lưu tại đây.
   ipcMain.handle(
-    'decks:pickPdf',
+    'decks:pickPresentation',
     safe(async () => {
-      const r = await dialog.showOpenDialog(win!, { title: 'Chọn bài giảng PDF', properties: ['openFile'], filters: [{ name: 'Tài liệu PDF', extensions: ['pdf'] }] });
-      if (r.canceled || !r.filePaths[0]) return null;
-      const st = await stat(r.filePaths[0]);
-      if (st.size > 150 * 1024 * 1024) throw new Error('Tệp PDF quá lớn (tối đa 150 MB).');
-      const data = await readFile(r.filePaths[0]);
-      if (data.subarray(0, 5).toString('latin1') !== '%PDF-') throw new Error('Tệp không phải PDF hợp lệ.');
-      return { fileName: basename(r.filePaths[0]), data: new Uint8Array(data) };
+      const r = await dialog.showOpenDialog(win!, {
+        title: 'Chọn bài giảng (PowerPoint hoặc PDF)',
+        properties: ['openFile'],
+        filters: [{ name: 'Bài giảng PowerPoint hoặc PDF', extensions: ['pptx', 'ppt', 'pdf'] }, { name: 'PowerPoint', extensions: ['pptx', 'ppt'] }, { name: 'PDF', extensions: ['pdf'] }],
+      });
+      const file = r.canceled ? undefined : r.filePaths[0];
+      if (!file) return null;
+      if (/\.pdf$/i.test(file)) {
+        const st = await stat(file);
+        if (st.size > 150 * 1024 * 1024) throw new Error('Tệp PDF quá lớn (tối đa 150 MB).');
+        const data = await readFile(file);
+        if (data.subarray(0, 5).toString('latin1') !== '%PDF-') throw new Error('Tệp không phải PDF hợp lệ.');
+        return { kind: 'pdf', fileName: basename(file), method: 'pdf', data: new Uint8Array(data), slides: null, totalSlides: 0, truncated: false, tried: [] };
+      }
+      if (!/\.pptx?$/i.test(file)) throw new Error('Chỉ nhập được tệp PowerPoint (.pptx, .ppt) hoặc PDF.');
+      // Chỉ khi chạy từ mã nguồn (kiểm thử): chọn phần mềm chuyển đổi được dùng (vd. "none" để thử cách tự đọc tệp).
+      const dev = !app.isPackaged ? process.env.EDU_DEV_PPTX_CONVERTERS : undefined;
+      const converters = dev !== undefined ? (dev.split(',').filter((c) => (ALL_CONVERTERS as string[]).includes(c)) as Converter[]) : ALL_CONVERTERS;
+      return importPresentation(file, {
+        converters,
+        saveImage: async (pic) => {
+          await mkdir(pageDir, { recursive: true });
+          const id = randomUUID();
+          await writeFile(join(pageDir, `${id}.${pic.mime === 'image/png' ? 'png' : 'jpg'}`), pic.data);
+          return `pg:${id}`;
+        },
+      });
     }),
   );
   ipcMain.handle(
@@ -867,7 +888,7 @@ function createWindow() {
   win.on('closed', () => (win = null));
 }
 
-const selfTest = process.argv.find((a) => a === '--self-test-local-server' || a === '--self-test-firewall');
+const selfTest = process.argv.find((a) => a === '--self-test-local-server' || a === '--self-test-firewall' || a === '--self-test-pptx');
 if (selfTest) {
   // Chế độ tự kiểm tra (CI): không mở cửa sổ, ghi kết quả JSON ra EDU_SELF_TEST_OUT (hoặc stdout) rồi thoát.
   app
@@ -876,7 +897,9 @@ if (selfTest) {
       const r =
         selfTest === '--self-test-firewall'
           ? await selfTestFirewall(process.env.PORTABLE_EXECUTABLE_FILE || process.execPath)
-          : await selfTestLocalServer(localResourcesDir);
+          : selfTest === '--self-test-pptx'
+            ? await selfTestPptx()
+            : await selfTestLocalServer(localResourcesDir);
       await writeResult(process.env.EDU_SELF_TEST_OUT, r);
       app.exit(r.ok ? 0 : 1);
     })

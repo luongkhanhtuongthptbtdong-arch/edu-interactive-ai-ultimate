@@ -49,6 +49,8 @@ function SelfTest($flag, $name) {
   Check ($st.ExitCode -eq 0) "[$name] mã thoát 0 (thực tế $($st.ExitCode))"
 }
 SelfTest "--self-test-local-server" "lop-hoc-tren-may"
+# Nhập PowerPoint: gọi PowerPoint qua PowerShell/COM trên Windows thật (không có Office thì phải nhận ra và dùng cách khác).
+SelfTest "--self-test-pptx" "nhap-powerpoint"
 # Nút "Cho phép học sinh kết nối": thêm quy tắc tường lửa (runner CI là quản trị viên, không có hộp thoại UAC).
 SelfTest "--self-test-firewall" "tuong-lua"
 $rule = netsh advfirewall firewall show rule name="EDU INTERACTIVE - Lop hoc tren may nay" verbose | Out-String

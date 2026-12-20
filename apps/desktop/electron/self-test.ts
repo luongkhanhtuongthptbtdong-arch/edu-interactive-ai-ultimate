@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import { join } from 'node:path';
 import { startLocalServer, LOCAL_TEACHER_EMAIL, type LocalServer } from '@edu/server/local';
+import PptxGenJS from 'pptxgenjs';
 import { allowFirewall, firewallStatus } from './firewall.js';
+import { convertToPdf, findSoffice, importPresentation, readPptx } from './pptx-import.js';
 
 interface Step { name: string; ok: boolean; detail?: string }
 
@@ -140,6 +142,60 @@ export async function selfTestFirewall(exePath: string): Promise<{ ok: boolean; 
     steps.push({ name: 'lỗi', ok: false, detail: (err as Error).message });
   }
   return { ok: steps.every((x) => x.ok), steps };
+}
+
+/**
+ * Tự kiểm tra nhập PowerPoint trên máy đang chạy (CI Windows): tạo một tệp .pptx (tên có dấu), đọc nội dung,
+ * gọi PowerPoint qua PowerShell/COM (có PowerPoint: phải ra PDF; không có: phải nhận ra và chuyển cách khác),
+ * LibreOffice nếu có, và cách tự đọc tệp khi không có phần mềm chuyển đổi.
+ */
+export async function selfTestPptx(): Promise<{ ok: boolean; steps: Step[] }> {
+  const steps: Step[] = [];
+  const check = (name: string, ok: boolean, detail?: string) => {
+    steps.push({ name, ok, detail });
+    if (!ok) throw new Error(`${name}: ${detail ?? 'thất bại'}`);
+  };
+  const dir = await mkdtemp(join(os.tmpdir(), 'edu-selftest-pptx-'));
+  try {
+    const pres = new PptxGenJS();
+    pres.layout = 'LAYOUT_16x9';
+    const a = pres.addSlide();
+    a.addText('Bài giảng thử', { x: 0.5, y: 0.4, w: 9, h: 1, fontSize: 36 });
+    a.addNotes('Ghi chú của giáo viên');
+    const hidden = pres.addSlide();
+    hidden.hidden = true;
+    hidden.addText('Slide ẩn', { x: 0.5, y: 0.4, w: 9, h: 1 });
+    pres.addSlide().addText('Hàm số bậc hai', { x: 0.5, y: 0.4, w: 9, h: 1, fontSize: 32 });
+    const file = join(dir, 'Bài giảng thử.pptx');
+    await writeFile(file, (await pres.write({ outputType: 'nodebuffer' })) as Buffer);
+    check('tạo tệp PowerPoint mẫu (tên có dấu)', true, file);
+    const info = await readPptx(await readFile(file));
+    check('đọc nội dung tệp .pptx', info.totalSlides === 3 && info.slides[0]!.title === 'Bài giảng thử' && info.slides[0]!.notes === 'Ghi chú của giáo viên' && info.slides[1]!.hidden, info.slides.map((x) => x.title).join(' / '));
+
+    const pp = await convertToPdf(file, ['powerpoint']);
+    const ppTry = pp.tried[0];
+    const ppPdf = !!pp.pdf && pp.pdf.subarray(0, 5).toString('latin1') === '%PDF-';
+    check('Microsoft PowerPoint qua PowerShell/COM', ppPdf || ppTry?.detail === 'máy không có Microsoft PowerPoint' || ppTry?.detail === 'chỉ có trên Windows', ppPdf ? 'có PowerPoint: đã chuyển sang PDF' : (ppTry?.detail ?? 'không chạy'));
+
+    const soffice = findSoffice();
+    if (soffice) {
+      const lo = await convertToPdf(file, ['libreoffice']);
+      check('LibreOffice', !!lo.pdf && lo.pdf.subarray(0, 5).toString('latin1') === '%PDF-', lo.tried[0]?.detail);
+    } else {
+      check('LibreOffice', true, 'máy không có LibreOffice (bỏ qua)');
+    }
+
+    let saved = 0;
+    const text = await importPresentation(file, { converters: [], saveImage: async () => `pg:${++saved}` });
+    check('không có phần mềm chuyển đổi: tự đọc tệp, bỏ slide ẩn', text.kind === 'slides' && text.slides.length === 2 && text.hiddenSkipped === 1, `${text.kind} · ${text.kind === 'slides' ? text.slides.length : 0} slide`);
+    const full = await importPresentation(file, { saveImage: async () => `pg:${++saved}` });
+    check('nhập theo thứ tự ưu tiên trên máy này', full.kind === 'pdf' || (full.kind === 'slides' && full.slides.length === 2), `cách dùng: ${full.method}`);
+  } catch (err) {
+    if (!steps.some((x) => !x.ok)) steps.push({ name: 'lỗi', ok: false, detail: (err as Error).message });
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+  return { ok: steps.length > 0 && steps.every((x) => x.ok), steps };
 }
 
 export async function writeResult(file: string | undefined, result: unknown) {

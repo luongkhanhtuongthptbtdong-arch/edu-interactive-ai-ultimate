@@ -124,7 +124,8 @@ export interface EduBridge {
     delete(id: string): Promise<Local<void>>;
     fromLesson(lessonId: string): Promise<Local<import('@edu/document-export').Deck>>;
     /** Chọn tệp PDF bài giảng (null nếu hủy). */
-    pickPdf(): Promise<Local<{ fileName: string; data: Uint8Array } | null>>;
+    /** Chọn bài giảng PowerPoint (.pptx/.ppt) hoặc PDF. PowerPoint được chuyển sang PDF bằng PowerPoint/LibreOffice trên máy nếu có. */
+    pickPresentation(): Promise<Local<PresentationImport | null>>;
     /** Lưu ảnh một trang (data URL JPEG/PNG), trả về mã ảnh "pg:..." dùng cho slide. */
     savePageImage(dataUrl: string): Promise<Local<string>>;
     image(libraryId: string): Promise<Local<string>>;
@@ -203,3 +204,10 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   if (!r.ok) throw new Error(r.error?.message ?? 'Lỗi không xác định');
   return r.data as T;
 }
+
+/** Nội dung một slide đọc từ tệp .pptx (chữ để AI đọc, ghi chú người trình bày). */
+export interface PptxSlideInfo { number: number; hidden: boolean; title: string; subtitle: string; body: string; notes: string; isTitleSlide: boolean }
+export type ConvertAttempt = { method: 'powerpoint' | 'libreoffice'; ok: boolean; detail: string };
+export type PresentationImport =
+  | { kind: 'pdf'; fileName: string; method: 'pdf' | 'powerpoint' | 'libreoffice'; data: Uint8Array; slides: PptxSlideInfo[] | null; totalSlides: number; truncated: boolean; tried: ConvertAttempt[] }
+  | { kind: 'slides'; fileName: string; method: 'text'; slides: Record<string, unknown>[]; totalSlides: number; hiddenSkipped: number; truncated: boolean; tried: ConvertAttempt[] };

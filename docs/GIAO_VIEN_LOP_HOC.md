@@ -38,15 +38,17 @@ Không cần thuê máy chủ hay đăng ký dịch vụ nào. Ứng dụng tự
 
 Cách dùng giống ClassPoint: thầy/cô chiếu bài giảng như bình thường, xen giữa là các **slide hoạt động**. Học sinh quét QR một lần, sau đó điện thoại **tự chuyển theo slide đang chiếu**. Tới slide hoạt động thì học sinh trả lời ngay trên điện thoại.
 
-![Soạn bài: slide trang PDF và slide hoạt động](screenshots/35-slide-editor-activities.png)
+![Bài PowerPoint đã nhập: giữ hình thức, có ghi chú và chữ của slide](screenshots/42-import-pptx.png)
 
 ### Chuẩn bị bài (trước giờ học)
 
-1. **Đưa bài PowerPoint vào ứng dụng.**
-   - Trong PowerPoint, chọn **File → Save As (Lưu thành) → PDF**.
-   - Trong ứng dụng, vào **Thiết kế bài trình chiếu**, bấm **Nhập bài giảng PDF**, rồi chọn tệp PDF.
-   - Mỗi trang PDF thành một slide, giữ nguyên hình thức. Chữ của trang được lưu kèm để AI đọc.
-   - Ứng dụng **chưa mở trực tiếp tệp .pptx**, nên phải lưu sang PDF trước. Hiệu ứng động của PowerPoint không giữ lại.
+1. **Đưa bài PowerPoint vào ứng dụng.** Vào **Thiết kế bài trình chiếu**, bấm **Nhập bài giảng (PowerPoint, PDF)**, rồi chọn tệp `.pptx`, `.ppt` hoặc `.pdf`.
+   - Máy có **Microsoft PowerPoint**: ứng dụng nhờ PowerPoint chuyển bài. Slide **giữ nguyên hình thức** như bài gốc.
+   - Máy không có PowerPoint nhưng có **LibreOffice** (miễn phí, tải ở libreoffice.org): ứng dụng dùng LibreOffice. Hình thức gần giống bài gốc, một số phông chữ có thể khác.
+   - Máy không có cả hai: ứng dụng tự đọc tệp `.pptx` và lấy **chữ, ảnh, ghi chú**. Bố cục và màu nền của bài gốc **không giữ được**; ứng dụng báo rõ điều này. Tệp `.ppt` cũ cần PowerPoint hoặc LibreOffice.
+   - Slide đang **ẩn** được bỏ qua. **Ghi chú người trình bày** được giữ (chỉ thầy/cô thấy). Chữ của từng slide được lưu kèm để AI đọc.
+   - **Hiệu ứng động, video, âm thanh** không chuyển sang được.
+   - Tệp có mật khẩu: bỏ mật khẩu trước (PowerPoint → File → Info → Protect Presentation).
    - Cũng có thể soạn slide ngay trong ứng dụng, hoặc bấm **Tạo từ giáo án**.
 2. **Thêm hoạt động.** Chọn slide, rồi bấm một nút ở mục **Thêm hoạt động tương tác**. Slide hoạt động mới nằm ngay sau slide đang chọn.
    - **Trắc nghiệm, Đúng/Sai, Trả lời ngắn**: chấm điểm tự động.

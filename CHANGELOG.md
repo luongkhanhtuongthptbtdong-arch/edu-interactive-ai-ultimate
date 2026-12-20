@@ -3,14 +3,14 @@
 ## 0.2.0 — chưa phát hành (đã kiểm thử tự động)
 
 ### Bài giảng tương tác kiểu ClassPoint — học sinh nhận slide và trả lời trên điện thoại
-- **Nhập bài giảng PDF** (PowerPoint → Lưu thành PDF): mỗi trang thành một slide ảnh toàn trang, giữ chữ của trang để AI đọc. Chưa nhập trực tiếp .pptx.
+- **Nhập trực tiếp PowerPoint (.pptx, .ppt) hoặc PDF**. Bài PowerPoint được chuyển bằng Microsoft PowerPoint trên máy (PowerShell/COM), hoặc LibreOffice nếu không có PowerPoint: mỗi trang thành một slide ảnh, giữ nguyên hình thức. Máy không có cả hai: tự đọc tệp .pptx (chữ, ảnh, ghi chú), báo rõ bố cục gốc không giữ được. Tiêu đề, chữ (cho AI) và ghi chú người trình bày lấy từ tệp .pptx; bỏ slide ẩn.
 - **Slide hoạt động** xen giữa bài: trắc nghiệm, Đúng/Sai, trả lời ngắn (chấm tự động) và **đám mây từ, bình chọn, trả lời mở** (không chấm điểm); lấy câu từ ngân hàng.
 - **AI tạo câu hỏi từ nội dung slide** (một slide hoặc cả bài), dùng bước kiểm tra nhất quán sẵn có: câu bị phát hiện sai đáp án không chèn được.
 - **Trình chiếu + lớp học**: mở lớp ngay trong lúc chiếu, mã QR toàn màn hình, phím tắt (B bắt đầu/dừng, R kết quả, A công bố đáp án, Q hiện QR), đếm học sinh đã trả lời, biểu đồ/đám mây từ, ẩn câu trả lời không phù hợp, ẩn/hiện tên.
 - **Điện thoại học sinh nhận slide** đang chiếu (cả ảnh trang PDF) và tự chuyển theo giáo viên; xem lại slide đã chiếu, không xem trước slide chưa chiếu. Ghi chú và đáp án không gửi tới điện thoại.
 - Xuất PowerPoint: slide trang PDF thành ảnh toàn trang; slide hoạt động có câu hỏi và đáp án trong ghi chú.
 - Máy chủ: bảng `live_assets`, cột slide trong phiên (migration `004_presentation.sql`); khảo sát không tính vào điểm, thống kê, CSV.
-- Kiểm thử: E2E `pnpm test:e2e:classpoint` 13 bước (nhập PDF → AI → 3 điện thoại Pixel 7 → xuất PPTX); 4 test máy chủ mới; tự kiểm tra trên bản cài thêm 7 bước về slide.
+- Kiểm thử: E2E `pnpm test:e2e:classpoint` 15 bước (thêm nhập .pptx bằng LibreOffice và bằng cách tự đọc tệp), 8 test nhập PowerPoint, tự kiểm tra `--self-test-pptx` trên Windows (CI); (nhập PDF → AI → 3 điện thoại Pixel 7 → xuất PPTX); 4 test máy chủ mới; tự kiểm tra trên bản cài thêm 7 bước về slide.
 - Sửa lỗi: phím mũi tên không chuyển slide sau khi đóng bảng QR/kết quả (tiêu điểm rơi khỏi khung trình chiếu); bấm thêm hoạt động không có tác dụng khi đề còn trống.
 
 ### Lớp học trên máy này — không cần máy chủ
