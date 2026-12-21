@@ -10,7 +10,7 @@ export function BarList({ items, max, ariaLabel, size = 'md' }: { items: BarItem
   return (
     <ul className="space-y-1.5" role="list" aria-label={ariaLabel}>
       {items.map((it, i) => (
-        <li key={i} className={`grid grid-cols-[minmax(4rem,9rem)_1fr_4.5rem] items-center gap-2 ${size === 'lg' ? 'text-xl' : 'text-sm'}`} title={it.hint ?? `${it.label}: ${it.display}`}>
+        <li key={i} className={`grid grid-cols-[minmax(4rem,9rem)_1fr_minmax(4.5rem,max-content)] items-center gap-2 ${size === 'lg' ? 'text-xl' : 'text-sm'}`} title={it.hint ?? `${it.label}: ${it.display}`}>
           <span className={`truncate ${it.highlight ? 'font-bold' : ''}`}>{it.label}</span>
           <span className={`relative ${h} rounded bg-slate-100 dark:bg-navy-950`}>
             <span
@@ -18,7 +18,7 @@ export function BarList({ items, max, ariaLabel, size = 'md' }: { items: BarItem
               style={{ width: `${m > 0 ? Math.max(0, Math.min(100, (it.value / m) * 100)) : 0}%`, minWidth: it.value > 0 ? 4 : 0 }}
             />
           </span>
-          <span className="text-right tabular-nums text-slate-700 dark:text-slate-200">{it.display}</span>
+          <span className="whitespace-nowrap text-right tabular-nums text-slate-700 dark:text-slate-200">{it.display}</span>
         </li>
       ))}
     </ul>
