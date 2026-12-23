@@ -24,7 +24,7 @@ describe('Chọn mô hình thay thế', () => {
 describe('Nhận diện lỗi nhà cung cấp', () => {
   it('Gemini key sai (HTTP 400 API_KEY_INVALID) => auth_failed', async () => {
     const body = { error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'API_KEY_INVALID' }] } };
-    const e = await new GeminiProvider({ apiKey: 'AIza-bad', fetchImpl: once(json(400, body)) }).generate({ system: '', prompt: '', model: 'm' }).catch((x: AiError) => x);
+    const e = await new GeminiProvider({ apiKey: 'AIza-bad', fetchImpl: once(json(400, body)) }).generate({ system: '', prompt: '', model: 'm' }).then(() => { throw new Error('phải lỗi'); }, (x: AiError) => x);
     expect(e.code).toBe('auth_failed');
   });
   it('Gemini 429 theo phút có RetryInfo => rate_limited + thời gian chờ; theo ngày => quota_exceeded', async () => {
@@ -32,19 +32,19 @@ describe('Nhận diện lỗi nhà cung cấp', () => {
       { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier' }] },
       { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '37s' },
     ] } };
-    const e1 = await new GeminiProvider({ apiKey: 'k', fetchImpl: once(json(429, perMin)) }).generate({ system: '', prompt: '', model: 'm' }).catch((x: AiError) => x);
+    const e1 = await new GeminiProvider({ apiKey: 'k', fetchImpl: once(json(429, perMin)) }).generate({ system: '', prompt: '', model: 'm' }).then(() => { throw new Error('phải lỗi'); }, (x: AiError) => x);
     expect(e1.code).toBe('rate_limited');
     expect(e1.retryAfterMs).toBe(37000);
     const perDay = { error: { code: 429, message: 'You exceeded your current quota', details: [
       { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] },
       { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '20s' },
     ] } };
-    const e2 = await new GeminiProvider({ apiKey: 'k', fetchImpl: once(json(429, perDay)) }).generate({ system: '', prompt: '', model: 'm' }).catch((x: AiError) => x);
+    const e2 = await new GeminiProvider({ apiKey: 'k', fetchImpl: once(json(429, perDay)) }).generate({ system: '', prompt: '', model: 'm' }).then(() => { throw new Error('phải lỗi'); }, (x: AiError) => x);
     expect(e2.code).toBe('quota_exceeded');
   });
   it('phản hồi bị cắt được đánh dấu truncated (kể cả khi mô hình suy luận trả nội dung rỗng)', async () => {
     const g = json(200, { candidates: [{ content: { parts: [{ text: 'nghĩ…', thought: true }] }, finishReason: 'MAX_TOKENS' }] });
-    const e1 = await new GeminiProvider({ apiKey: 'k', fetchImpl: once(g) }).generate({ system: '', prompt: '', model: 'm' }).catch((x: AiError) => x);
+    const e1 = await new GeminiProvider({ apiKey: 'k', fetchImpl: once(g) }).generate({ system: '', prompt: '', model: 'm' }).then(() => { throw new Error('phải lỗi'); }, (x: AiError) => x);
     expect(e1).toMatchObject({ code: 'invalid_output', truncated: true });
     const o = json(200, { choices: [{ message: { content: '' }, finish_reason: 'length' }] });
     const e2 = await new OpenAiProvider({ apiKey: 'k', fetchImpl: once(o) }).generate({ system: '', prompt: '', model: 'gpt-5-mini' }).catch((x: AiError) => x);
