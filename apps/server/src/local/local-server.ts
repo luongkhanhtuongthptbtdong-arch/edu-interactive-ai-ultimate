@@ -1,4 +1,5 @@
 import http from 'node:http';
+import https from 'node:https';
 import os from 'node:os';
 import type { AddressInfo } from 'node:net';
 import { createEmbeddedDb, migrate, type EmbeddedDb } from '@edu/database';
@@ -12,8 +13,11 @@ import { LiveBus } from '../live/bus.js';
 import { attachLiveHub } from '../live/ws-hub.js';
 import { startRetentionJob } from '../live/retention.js';
 import { lanAddresses, type LanAddress } from './lan.js';
+import { PairingStore } from '../lib/pairing.js';
 
 export { lanAddresses, type LanAddress };
+export { createLocalhostCert, certInfo, type LocalhostCert } from './addin-cert.js';
+export { addinManifest, DEFAULT_ADDIN_ID } from '../routes/addin.js';
 
 /** Email cố định của tài khoản giáo viên duy nhất trên máy (không phải địa chỉ thật, không gửi đi đâu). */
 export const LOCAL_TEACHER_EMAIL = 'giaovien@may-nay.local';
@@ -37,6 +41,13 @@ export interface LocalServerOptions {
   log?: (msg: string) => void;
   /** Chỉ dùng kiểm thử (máy chủ AI giả lập); bản cài không truyền tùy chọn này. */
   openaiBaseUrl?: string;
+  /** Thư mục bản build task pane PowerPoint (bản đóng gói: resources/powerpoint-addin). */
+  addinWebDir?: string;
+  /**
+   * PowerPoint Add-in trên chính máy này: cổng HTTPS chỉ nghe trên 127.0.0.1 và ::1 (không mở ra mạng),
+   * dùng chứng chỉ localhost tự ký. Không đặt => không mở cổng HTTPS.
+   */
+  addinTls?: { certPem: string; keyPem: string; port?: number };
 }
 
 export interface LocalServer {
@@ -49,6 +60,12 @@ export interface LocalServer {
   addresses(): LanAddress[];
   /** Tạo (hoặc cập nhật mật khẩu/tên) tài khoản giáo viên của máy. */
   ensureTeacher(fullName: string, password: string): Promise<{ email: string }>;
+  /** Địa chỉ HTTPS của task pane PowerPoint (https://localhost:<cổng>), null nếu không mở cổng HTTPS. */
+  readonly addinBaseUrl: string | null;
+  /** Lỗi khi mở cổng HTTPS cho Add-in (nếu có). */
+  readonly addinError: string | null;
+  /** Mã ghép nối 6 số mới cho PowerPoint Add-in (mã cũ hết hiệu lực). */
+  newPairingCode(): { code: string; expiresAt: Date };
   close(): Promise<void>;
 }
 
@@ -85,6 +102,7 @@ export async function startLocalServer(opts: LocalServerOptions): Promise<LocalS
     RATE_LIMIT_PER_MIN: '3000',
     LIVE_JOIN_LIMIT_PER_IP: '200',
     ...(opts.openaiBaseUrl ? { OPENAI_BASE_URL: opts.openaiBaseUrl } : {}),
+    ...(opts.addinWebDir ? { ADDIN_WEB_DIR: opts.addinWebDir } : {}),
   });
   const db = await createEmbeddedDb(opts.dataDir, opts.pgliteAssetsDir);
   try {
@@ -113,6 +131,7 @@ export async function startLocalServer(opts: LocalServerOptions): Promise<LocalS
       const a = pickAddress();
       return a ? `http://${a.address}:${port}` : undefined;
     },
+    pairing: { store: new PairingStore(), teacherEmail: LOCAL_TEACHER_EMAIL },
   };
   const app = createApp(ctx);
   const server = http.createServer(app);
@@ -140,6 +159,40 @@ export async function startLocalServer(opts: LocalServerOptions): Promise<LocalS
       { cause: lastErr },
     );
   }
+  // Cổng HTTPS cho PowerPoint Add-in: chỉ vòng lặp nội bộ (127.0.0.1, ::1), cùng ứng dụng + WebSocket.
+  const tlsServers: https.Server[] = [];
+  const tlsHubs: { close(): void }[] = [];
+  let addinBaseUrl: string | null = null;
+  let addinError: string | null = null;
+  if (opts.addinTls) {
+    const want = opts.addinTls.port ?? 47873;
+    for (let p = want; p <= (want === 0 ? 0 : want + 10) && !addinBaseUrl; p++) {
+      const v4 = https.createServer({ cert: opts.addinTls.certPem, key: opts.addinTls.keyPem }, app);
+      try {
+        const got = await listen(v4, p, '127.0.0.1');
+        tlsServers.push(v4);
+        tlsHubs.push(attachLiveHub(v4, ctx));
+        // ::1 cùng cổng (localhost có thể phân giải ra IPv6); máy tắt IPv6 thì bỏ qua.
+        const v6 = https.createServer({ cert: opts.addinTls.certPem, key: opts.addinTls.keyPem }, app);
+        await listen(v6, got, '::1').then(
+          () => {
+            tlsServers.push(v6);
+            tlsHubs.push(attachLiveHub(v6, ctx));
+          },
+          () => undefined,
+        );
+        addinBaseUrl = `https://localhost:${got}`;
+      } catch (err) {
+        v4.close();
+        addinError = (err as NodeJS.ErrnoException).code === 'EADDRINUSE' ? `Các cổng ${want}–${want + 10} đều bận.` : (err as Error).message;
+        if ((err as NodeJS.ErrnoException).code !== 'EADDRINUSE') break;
+      }
+    }
+    if (addinBaseUrl) {
+      addinError = null;
+      log(`[local-server] add-in https on ${addinBaseUrl}`);
+    }
+  }
   const stopRetention = startRetentionJob(ctx);
   log(`[local-server] listening on ${host}:${port}`);
 
@@ -150,6 +203,9 @@ export async function startLocalServer(opts: LocalServerOptions): Promise<LocalS
     db,
     studentBaseUrl: ctx.publicBaseUrl,
     addresses: () => lanAddresses(),
+    addinBaseUrl,
+    addinError,
+    newPairingCode: () => ctx.pairing.store.issue(),
     async ensureTeacher(fullName, password) {
       const hash = await hashPassword(password);
       const name = fullName.trim().slice(0, 120) || 'Giáo viên';
@@ -167,6 +223,11 @@ export async function startLocalServer(opts: LocalServerOptions): Promise<LocalS
       closed = true;
       stopRetention();
       hub.close();
+      for (const h of tlsHubs) h.close();
+      for (const t of tlsServers) {
+        t.closeAllConnections?.();
+        await new Promise<void>((r) => t.close(() => r()));
+      }
       server.closeAllConnections?.();
       await new Promise<void>((r) => server.close(() => r()));
       await db.end();

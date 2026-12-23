@@ -14,6 +14,7 @@ import { BankBrowser } from '../components/BankBrowser';
 import { fmtDate } from '../lib/format';
 import { useApp } from '../lib/app-context';
 import { LocalClassPanel } from '../components/LocalClassPanel';
+import { LocalAddinCard } from '../components/AddinCard';
 import { useQr } from '../lib/use-qr';
 
 type View = { kind: 'list' } | { kind: 'create' } | { kind: 'control'; id: string };
@@ -29,9 +30,14 @@ export function LiveClassPage() {
 /** Hướng dẫn cài PowerPoint Add-in (task pane do máy chủ trường phục vụ tại /addin/). */
 function PowerPointAddinHelp() {
   const [server, setServer] = useState<string | null>(null);
+  const [mode, setMode] = useState<'local' | 'server' | null>(null);
   useEffect(() => {
-    void edu().appInfo().then((i) => setServer(i.serverUrl));
+    void edu().appInfo().then((i) => {
+      setServer(i.serverUrl);
+      setMode(i.mode);
+    });
   }, []);
+  if (mode === 'local') return <LocalAddinCard />;
   if (!server) return null;
   const manifest = `${server.replace(/\/+$/, '')}/addin/manifest.xml`;
   const https = server.startsWith('https://');

@@ -51,7 +51,12 @@ export function App() {
   );
 }
 
+/** Task pane mở từ https://localhost: ứng dụng EDU chạy "Lớp học trên máy này" → đăng nhập bằng mã ghép nối. */
+const ON_THIS_PC = typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+
 function Login({ onLogin }: { onLogin: (u: User) => void }) {
+  const [usePair, setUsePair] = useState(ON_THIS_PC);
+  const [code, setCode] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -61,7 +66,7 @@ function Login({ onLogin }: { onLogin: (u: User) => void }) {
     setBusy(true);
     setErr(null);
     try {
-      onLogin(await api.login(email.trim(), password));
+      onLogin(usePair ? await api.pair(code.replace(/\D/g, '')) : await api.login(email.trim(), password));
     } catch (e2) {
       setErr((e2 as Error).message);
     } finally {
@@ -70,18 +75,34 @@ function Login({ onLogin }: { onLogin: (u: User) => void }) {
   };
   return (
     <form className="space-y-3" onSubmit={submit}>
-      <p className="text-slate-600">Đăng nhập bằng tài khoản giáo viên EDU INTERACTIVE (cần bản quyền còn hiệu lực).</p>
-      <div>
-        <label className="label" htmlFor="em">Email</label>
-        <input id="em" className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
-      </div>
-      <div>
-        <label className="label" htmlFor="pw">Mật khẩu</label>
-        <input id="pw" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-      </div>
+      {usePair ? (
+        <>
+          <p className="text-slate-600">Trong ứng dụng EDU INTERACTIVE trên máy này, vào <b>Lớp học tương tác trực tiếp → PowerPoint Add-in</b>, bấm <b>Lấy mã ghép nối</b> rồi nhập mã 6 số vào đây.</p>
+          <div>
+            <label className="label" htmlFor="pc">Mã ghép nối</label>
+            <input id="pc" className="input text-center font-mono text-2xl tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code}
+              onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))} required pattern="\s*\d{3}\s?\d{3}\s*" autoFocus />
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="text-slate-600">Đăng nhập bằng tài khoản giáo viên EDU INTERACTIVE (cần bản quyền còn hiệu lực).</p>
+          <div>
+            <label className="label" htmlFor="em">Email</label>
+            <input id="em" className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          </div>
+          <div>
+            <label className="label" htmlFor="pw">Mật khẩu</label>
+            <input id="pw" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          </div>
+        </>
+      )}
       {err && <p role="alert" className="text-red-700">{err}</p>}
-      <button className="btn-primary w-full" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
-      <p className="text-xs text-slate-500">Mật khẩu và phiên đăng nhập chỉ giữ trong bộ nhớ task pane; đóng task pane là đăng xuất.</p>
+      <button className="btn-primary w-full" disabled={busy}>{busy ? 'Đang đăng nhập…' : usePair ? 'Kết nối' : 'Đăng nhập'}</button>
+      <button type="button" className="w-full text-xs text-slate-500 underline" onClick={() => { setUsePair(!usePair); setErr(null); }}>
+        {usePair ? 'Đăng nhập bằng email và mật khẩu (máy chủ của trường)' : 'Dùng mã ghép nối (Lớp học trên máy này)'}
+      </button>
+      <p className="text-xs text-slate-500">Phiên đăng nhập chỉ giữ trong bộ nhớ task pane; đóng task pane là đăng xuất.</p>
     </form>
   );
 }

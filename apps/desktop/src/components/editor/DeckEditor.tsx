@@ -21,6 +21,7 @@ import { AiSlideQuestions } from '../AiSlideQuestions';
 import { ClassPresenter, activityProblems } from '../ClassPresenter';
 import { SlideCanvas, type TextField } from './SlideCanvas';
 import { AiDeckDialog } from './AiDeckDialog';
+import { LocalAddinCard } from '../AddinCard';
 
 /** Hoạt động tương tác thêm nhanh (kiểu ClassPoint). */
 const QUICK_ACTIVITIES: LiveItemType[] = ['mcq', 'true_false', 'short_answer', 'word_cloud', 'poll', 'open_text'];
@@ -116,6 +117,7 @@ export function DeckEditor({ initial, onClose }: {
   const [quizPick, setQuizPick] = useState(false);
   const [aiQ, setAiQ] = useState(false);
   const [aiDeck, setAiDeck] = useState(!!initial.openAi);
+  const [addinOpen, setAddinOpen] = useState(false);
   const [focusField, setFocusField] = useState<TextField | null>(null);
   const [canvasRef, canvasW] = useWidth<HTMLDivElement>();
   const undo = useRef<Deck[]>([]);
@@ -482,6 +484,9 @@ export function DeckEditor({ initial, onClose }: {
           <RB icon={Presentation} label="Xuất PowerPoint" disabled={!!busy} onClick={() => void exportAs('pptx')} />
           <RB icon={FileDown} label="Xuất PDF" disabled={!!busy} onClick={() => void exportAs('pdf')} />
         </Group>
+        <Group label="Dạy bằng PowerPoint">
+          <RB icon={Presentation} label="Cài PowerPoint Add-in" onClick={() => setAddinOpen(true)} title="Cài nút EDU INTERACTIVE vào PowerPoint để điều khiển lớp ngay trong PowerPoint" />
+        </Group>
       </>
     ),
   };
@@ -745,6 +750,11 @@ export function DeckEditor({ initial, onClose }: {
             setAiDeck(false);
           }}
         />
+      )}
+      {addinOpen && (
+        <Modal title="PowerPoint Add-in" onClose={() => setAddinOpen(false)}>
+          <LocalAddinCard defaultOpen />
+        </Modal>
       )}
       {presenting && (
         <ClassPresenter deck={deck} start={presenting.start} openClass={presenting.qr} onClose={(i) => {

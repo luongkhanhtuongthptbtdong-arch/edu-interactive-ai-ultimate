@@ -1,6 +1,6 @@
 # PROJECT STATUS — EDU INTERACTIVE AI ULTIMATE
 
-Cập nhật: 2026-12-20 · Phiên bản: 0.2.0 (chưa gắn thẻ phát hành)
+Cập nhật: 2026-12-23 · Phiên bản: 0.2.0 (chưa gắn thẻ phát hành)
 
 Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · 🟢 Đã chạy thử · 🟡 Đã lập trình, chưa kiểm thử đầy đủ · ⛔ Chưa triển khai do thiếu dịch vụ/môi trường · ⬜ Chưa làm
 
@@ -15,6 +15,7 @@ Chú giải: ✅ Đã kiểm thử thành công (có test tự động/E2E) · �
 | 6 – PowerPoint & SCORM | **Hoàn thành phần lõi** — gói SCORM 1.2 / 2004 3rd Edition (manifest hợp lệ theo XSD chính thức, **đã kiểm thử trên Moodle 4.5 thật**: điểm vào sổ điểm); PowerPoint Add-in Office.js (manifest XML + task pane riêng do máy chủ phục vụ). **Add-in chưa được thử trong Microsoft PowerPoint thật** (môi trường không có PowerPoint; kiểm thử dùng Office.js giả lập). |
 | 7 – Hoàn thiện | **Hoàn thành** — bộ cài Windows (build + kiểm tra tĩnh + cài/chạy/gỡ tự động trên Windows trong CI), biểu tượng, kiểm thử tải (sửa lỗi giới hạn tốc độ), rà soát bảo mật, tài liệu phát hành, hồi quy toàn bộ |
 | Bổ sung – Lớp học trên máy này | **Đã lập trình và kiểm thử tự động** — máy chủ lớp học chạy ngay trong ứng dụng (không cần VPS), học sinh cùng Wi-Fi quét QR; mã kích hoạt ngoại tuyến do chủ sở hữu ký. **Chưa thử với điện thoại thật qua Wi-Fi thật**; tường lửa Windows mới thử trên Windows Server trong CI |
+| Bổ sung – AI soạn giảng & thiết kế kiểu PowerPoint | **Đã lập trình và kiểm thử tự động** — sửa lỗi "AI soạn bài lỗi" (mô hình bị ngừng → tự chọn mô hình còn dùng được, key Gemini sai, hết hạn mức, phản hồi bị cắt), **AI soạn cả bài trình chiếu tương tác**, **trình soạn giao diện kiểu PowerPoint** (thanh công cụ dạng thẻ, kéo thả hộp chữ/công thức/hình/ảnh, gõ trực tiếp trên slide, hoàn tác), **Mở lớp – QR** từ Trang chủ, **cài PowerPoint Add-in một chạm** + mã ghép nối. **Chưa thử với API key thật; Add-in chưa thử trong Microsoft PowerPoint thật** |
 | Bổ sung – Bài giảng tương tác kiểu ClassPoint | **Đã lập trình và kiểm thử tự động** — nhập trực tiếp PowerPoint (.pptx/.ppt) hoặc PDF, slide hoạt động (trắc nghiệm, Đúng/Sai, trả lời ngắn, đám mây từ, bình chọn, trả lời mở), AI tạo câu hỏi từ slide, trình chiếu kèm lớp học (QR, kết quả, công bố đáp án), điện thoại học sinh nhận slide và tự chuyển theo giáo viên. **Chưa thử với điện thoại thật**; nhập .pptx qua Microsoft PowerPoint **chưa thử trên máy có PowerPoint** (CI Windows không có Office) |
 
 ## Giai đoạn 1 — chi tiết
@@ -222,6 +223,26 @@ Giáo viên không cần máy chủ: ứng dụng tự chạy toàn bộ máy ch
 
 **Giới hạn (nói rõ với người dùng trong ứng dụng và `docs/GIAO_VIEN_LOP_HOC.md`):** học sinh phải cùng mạng với laptop; Wi-Fi bật "cách ly thiết bị" thì phải dùng điểm phát Wi-Fi; mã ngoại tuyến không thu hồi được trước hạn; HTTP (không mã hóa) trong mạng nội bộ; không có PowerPoint Add-in ở chế độ này; AI vẫn cần Internet + API key của giáo viên.
 
+## Bổ sung — AI soạn giảng & thiết kế kiểu PowerPoint (0.2.0, 23/12/2026)
+Yêu cầu: "Soạn bằng AI lỗi; chưa có lệnh tạo Add-in; chưa thiết kế trực tiếp giống PowerPoint; chưa tạo QR ngay trên ứng dụng; muốn giống ClassPoint AI".
+
+| Chức năng | Trạng thái | Bằng chứng |
+|---|---|---|
+| **Sửa "AI soạn bài lỗi"**: mô hình mặc định `gemini-2.5-flash` đã bị Google ngừng (lịch ngừng 10/2026) ⇒ khi gặp lỗi "không tìm thấy mô hình" tự liệt kê mô hình của key, chọn mô hình flash mới nhất còn dùng được, ghi nhật ký `ai.model.auto` rồi chạy lại; nút "Tự chọn" mô hình; lưu key tự chọn mô hình | ✅ (giả lập) · ⛔ chưa thử key thật | `packages/ai-engine/test/models-errors.test.ts`, `apps/server/test/ai-heal.test.ts` |
+| Nhận đúng lỗi Gemini: key sai trả HTTP 400 `API_KEY_INVALID` (trước đây báo "yêu cầu không hợp lệ"), 429 theo phút (chờ đúng `retryDelay` rồi thử lại) / theo ngày (báo hết hạn mức), phản hồi bị cắt do giới hạn token (tự tăng gấp đôi một lần, mặc định 16 000 token) | ✅ | như trên (tin nhắn lỗi tiếng Việt kèm "Chi tiết" và nút "Mở Cài đặt AI") |
+| Chỉ có key Gemini mà nhà cung cấp chính là OpenAI ⇒ tự dùng Gemini (và ngược lại) | ✅ | ai-heal.test.ts |
+| **AI soạn bài trình chiếu tương tác** (`POST /api/ai/deck`): chủ đề hoặc giáo án đã lưu → slide tiêu đề/nội dung/hai cột + hoạt động (đám mây từ, trắc nghiệm, Đúng/Sai, trả lời ngắn, điền khuyết, ghép đôi, bình chọn, trả lời mở) theo thứ tự giáo viên chọn; kiểm tra nhất quán + AI giải độc lập để đối chiếu đáp án; slide nghi sai ghi "⚠ CẦN KIỂM TRA" trong ghi chú | ✅ (AI giả lập) | `ai-heal.test.ts` (đánh dấu đúng slide 5, từ chối 99 slide), `packages/document-export/test/deck-from-ai.test.ts`, E2E bước "AI soạn bài trình chiếu" |
+| **Trình soạn kiểu PowerPoint** (`apps/desktop/src/components/editor/*`): thanh công cụ thẻ Trang đầu/Chèn/Thiết kế/Tương tác/AI/Trình chiếu; danh sách slide kéo thả sắp xếp; slide soạn trực tiếp: chọn, kéo, đổi cỡ 8 điểm, đường gióng giữa/mép, bấm đúp gõ chữ ngay trên slide (cả tiêu đề/nội dung theo bố cục); hộp chữ có công thức LaTeX, 7 loại hình, ảnh từ máy / thư viện / dán từ bộ nhớ tạm; màu chữ/nền/viền, cỡ chữ, đậm/nghiêng/gạch chân, căn lề; lên trên/xuống dưới; hoàn tác/làm lại (100 bước), Ctrl+Z/Y/S/C/V/D, Delete, mũi tên, F5; bố cục "Trống"; ghi chú người trình bày | ✅ | E2E: gõ tiêu đề trên slide, chèn công thức (KaTeX hiện trên slide), kéo hộp chữ (toạ độ đổi), ngôi sao có chữ, hoàn tác 2 bước + làm lại 2 bước, ảnh PNG từ máy, lưu; ảnh `docs/screenshots/45-editor-powerpoint.png` |
+| Xuất PowerPoint phần tử tự do thành **đối tượng PowerPoint thật** (hộp chữ sửa được, hình `star5`/`rect`/…, ảnh), chữ có công thức → ảnh + LaTeX trong ghi chú; ảnh phần tử cũng có trong PDF, gói SCORM, điện thoại học sinh | ✅ | E2E kiểm XML `slide3.xml` (`prst="star5"`, `<a:t>Nhớ!</a:t>`, `<p:pic>`) ; `slides.test.ts` |
+| **QR ngay trên ứng dụng**: Trang chủ có 4 lối vào (AI soạn bài trình chiếu, Thiết kế, Nhập PowerPoint/PDF, **Mở lớp – QR**); "Mở lớp – QR" chọn bài → lớp mở và QR hiện ngay; nút "QR vào lớp" trong trình soạn; "Dạy – QR" ở danh sách bài | ✅ | E2E: Trang chủ → Mở lớp – QR → điện thoại vào lớp thấy "Slide 1/8"; ảnh `46-home-qr.png` |
+| **Cài PowerPoint Add-in một chạm** (chế độ Lớp học trên máy này, Windows): máy chủ nhúng mở cổng HTTPS **chỉ trên 127.0.0.1/::1** (cổng 47873); chứng chỉ `localhost` do một CA riêng của máy ký — CA bị giới hạn tên `localhost` (Name Constraints) và **khóa riêng của CA bị hủy ngay sau khi ký**; manifest đăng ký vào `HKCU\Software\Microsoft\Office\16.0\WEF\Developer` (không cần quyền quản trị); CA thêm vào kho tin cậy của tài khoản người dùng bằng `certutil -user` (Windows hiện hộp thoại xác nhận); nút Gỡ Add-in | ✅ logic (registry/certutil giả lập) · CI Windows: reg.exe thật · ⛔ **chưa thử trong PowerPoint thật** | `apps/desktop/test/addin-install.test.ts` (3 test), `apps/server/test/local-addin.test.ts` (3 test: chứng chỉ, mã ghép nối, cổng HTTPS không lộ ra mạng LAN), `--self-test-addin` (Electron/BoringSSL tin cậy chuỗi chứng chỉ, task pane HTTP 200, ghép nối, reg.exe); E2E bước Add-in |
+| **Mã ghép nối 6 số** cho Add-in (`POST /api/auth/pair`, chỉ chế độ máy này): dùng một lần, hết hạn 10 phút, sai 5 lần thì hủy, ghi `login_events`; Add-in mở từ https://localhost tự hiện ô nhập mã | ✅ | local-addin.test.ts; E2E: task pane (Office.js giả lập) nhập mã sai bị từ chối, mã đúng → thấy phiên đang mở |
+| Hồi quy | ✅ | 218 test / 33 tệp; E2E `classpoint` 20 bước, `local` đạt |
+
+**Lỗi phát hiện khi làm (đã sửa):** (1) chứng chỉ tự ký không phải CA bị Electron/Chromium (BoringSSL) từ chối làm gốc tin cậy ⇒ đổi sang CA riêng + chứng chỉ localhost; (2) BoringSSL không hỗ trợ ràng buộc tên kiểu địa chỉ IP ⇒ chỉ giới hạn tên miền `localhost`; (3) slide ảnh (nhập từ PowerPoint) mất ô Tiêu đề trong trình soạn mới.
+
+**Giới hạn còn lại:** Add-in cần ứng dụng EDU đang mở; chưa có xoay phần tử, nhóm phần tử, bảng, hiệu ứng chuyển slide; chữ trong hộp chữ dùng phông Arial; cài một chạm chỉ trên Windows (máy khác dùng tệp manifest với PowerPoint trên web — cần HTTPS công khai).
+
 ## Bổ sung — Bài giảng tương tác kiểu ClassPoint (0.2.0)
 Giáo viên chiếu bài giảng, xen slide hoạt động; học sinh quét QR một lần, điện thoại nhận slide đang chiếu và trả lời ở slide hoạt động. Chạy ở cả chế độ "Lớp học trên máy này" và máy chủ của trường.
 
@@ -261,7 +282,8 @@ pnpm --filter @edu/desktop dist:win-from-linux && pnpm test:packaging:win   # b�
 # Lớp học trên máy này (không cần server/PostgreSQL):
 TEST_DB_DRIVER=pglite pnpm vitest run apps/server   # 56 test máy chủ trên PostgreSQL nhúng
 pnpm test:e2e:local                              # 10 bước: kích hoạt ngoại tuyến + 3 điện thoại qua IP mạng
-pnpm test:e2e:classpoint                         # 15 bước: nhập PDF → hoạt động → AI (giả lập, tự chạy) → 3 điện thoại theo slide → xuất PPTX → nhập .pptx (LibreOffice + tự đọc tệp)
+pnpm test:e2e:classpoint                         # 20 bước: nhập PDF → hoạt động → AI (giả lập, tự chạy) → 3 điện thoại theo slide → xuất PPTX → AI soạn bài trình chiếu → trình soạn kiểu PowerPoint → Trang chủ Mở lớp – QR → Add-in mã ghép nối → nhập .pptx
+# Bản đóng gói / từ mã nguồn: EDU_SELF_TEST_OUT=kq.json <ứng dụng> --self-test-addin   (bước reg.exe chỉ đạt trên Windows)
 pnpm test:load:local -- --students 60 --questions 8
 # Bản đóng gói: EDU_SELF_TEST_OUT=kq.json apps/desktop/release/linux-unpacked/edu-interactive --self-test-local-server
 # Bản đóng gói: pnpm --filter @edu/desktop dist:linux-dir rồi EDU_E2E_PACKAGED=$PWD/apps/desktop/release/linux-unpacked/edu-interactive pnpm test:e2e:phase6
@@ -302,7 +324,8 @@ pnpm test:load:local -- --students 60 --questions 8
 11. Công thức trong tệp PowerPoint là ảnh (mã LaTeX trong ghi chú); OMML/PPTX chưa được mở trong Microsoft Office thật.
 12. Sửa lỗi phát hiện trong Giai đoạn 4: nhật ký `ai_usage` ghi song song nên thứ tự lần thử (chính → dự phòng) có thể đảo ⇒ nay ghi tuần tự (test `ai.test.ts` từng chập chờn vì lỗi này).
 
-13. PowerPoint Add-in chưa thử trong PowerPoint thật; manifest chưa qua công cụ kiểm tra chính thức của Microsoft (xem Giai đoạn 6).
+13. PowerPoint Add-in chưa thử trong PowerPoint thật; manifest chưa qua công cụ kiểm tra chính thức của Microsoft (xem Giai đoạn 6). Cài một chạm ở chế độ máy này (registry WEF\Developer + chứng chỉ localhost) chưa thử tay với PowerPoint trên Windows 10/11; hộp thoại tin cậy chứng chỉ của Windows chưa thử tay.
+16. AI soạn bài trình chiếu và tự chọn mô hình chỉ thử với máy chủ AI giả lập; danh sách/tên mô hình thật của Google/OpenAI có thể khác — nếu vẫn lỗi cần nội dung lỗi chính xác hiện trong ứng dụng.
 
 15. Bài giảng tương tác: nhập .pptx bằng Microsoft PowerPoint chưa thử trên máy có PowerPoint (sẽ tự chuyển sang LibreOffice/tự đọc tệp nếu PowerPoint lỗi); chưa thử điện thoại thật; AI tạo câu hỏi từ slide chỉ thử với máy chủ AI giả lập.
 
@@ -312,6 +335,6 @@ pnpm test:load:local -- --students 60 --questions 8
 1. Đẩy repo lên GitHub, chạy job CI `windows-installer` (build gốc trên Windows + cài/gỡ thật) hoặc làm theo checklist thủ công trong `docs/WINDOWS_BUILD.md`.
 2. Mua/cấp chứng chỉ ký mã Authenticode, đặt `CSC_LINK`/`CSC_KEY_PASSWORD`.
 3. Nhập API key OpenAI/Gemini thật, chạy thử soạn giáo án/câu hỏi/ảnh → bài toán; cập nhật đơn giá token.
-4. Mở tệp Word/PowerPoint xuất ra trong Microsoft Office thật; sideload PowerPoint Add-in qua HTTPS trên PowerPoint Windows/web.
+4. Mở tệp Word/PowerPoint xuất ra trong Microsoft Office thật; bấm "Cài vào PowerPoint" trên Windows có PowerPoint, mở lại PowerPoint, nhập mã ghép nối.
 5. Thử lớp học với điện thoại học sinh thật qua Wi-Fi trường; đo lại tải trên máy chủ sản xuất (`pnpm test:load -- --server https://…`).
 6. Sinh khóa bản quyền sản xuất, triển khai máy chủ HTTPS theo `docs/DEPLOYMENT.md` §13.

@@ -16,6 +16,8 @@ Hướng dẫn 1 trang (gồm phần chủ sở hữu cấp mã): **[docs/GIAO_V
 
 **Bài giảng tương tác (kiểu ClassPoint):** nhập trực tiếp bài PowerPoint (.pptx) hoặc PDF, chèn slide hoạt động (trắc nghiệm, đám mây từ, bình chọn…) hoặc để AI tạo câu hỏi từ nội dung slide, rồi bấm *Trình chiếu + lớp học*. Học sinh quét QR một lần; điện thoại nhận slide đang chiếu và trả lời ở slide hoạt động.
 
+**AI soạn giảng & thiết kế kiểu PowerPoint:** AI soạn cả bài trình chiếu kèm hoạt động (đáp án được kiểm tra, slide nghi sai được đánh dấu); màn hình thiết kế giống PowerPoint (thanh công cụ dạng thẻ, kéo thả hộp chữ/công thức/hình/ảnh, gõ ngay trên slide, hoàn tác); *Trang chủ → Mở lớp – QR* mở lớp và hiện QR ngay; *Cài vào PowerPoint* đưa nút EDU INTERACTIVE vào PowerPoint trên Windows (đăng nhập bằng mã ghép nối 6 số). Hướng dẫn: [docs/GIAO_VIEN_LOP_HOC.md](docs/GIAO_VIEN_LOP_HOC.md) Phần 1c.
+
 Máy chủ riêng ([docs/VPS_SETUP.md](docs/VPS_SETUP.md)) chỉ cần khi muốn học sinh làm bài từ nhà qua Internet, quản lý bản quyền tập trung (thu hồi tức thì) hoặc dùng PowerPoint Add-in.
 
 ## Cấu trúc

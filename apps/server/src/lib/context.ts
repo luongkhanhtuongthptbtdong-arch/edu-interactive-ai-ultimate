@@ -4,6 +4,7 @@ import type { AppConfig } from '../config.js';
 import type { TokenService } from './tokens.js';
 import type { SecretBox } from './secret-box.js';
 import type { LiveBus } from '../live/bus.js';
+import type { PairingStore } from './pairing.js';
 
 export interface AppContext {
   config: AppConfig;
@@ -19,4 +20,6 @@ export interface AppContext {
   live: LiveBus;
   /** Địa chỉ cho học sinh tính lúc chạy (chế độ máy này: http://<IP Wi-Fi của laptop>:<cổng>, có thể đổi khi đổi mạng). */
   publicBaseUrl?: () => string | undefined;
+  /** Chế độ máy này: mã ghép nối PowerPoint Add-in → đăng nhập tài khoản giáo viên của máy. */
+  pairing?: { store: PairingStore; teacherEmail: string };
 }

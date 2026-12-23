@@ -2,6 +2,14 @@
 
 ## 0.2.0 — chưa phát hành (đã kiểm thử tự động)
 
+### AI soạn giảng & thiết kế kiểu PowerPoint (23/12/2026)
+- **Sửa lỗi AI soạn bài**: mô hình bị Google/OpenAI ngừng ⇒ tự chọn mô hình còn dùng được và chạy lại (ghi nhật ký); nút "Tự chọn" mô hình; nhận đúng lỗi key Gemini sai (HTTP 400), hết hạn mức theo phút/ngày (chờ đúng thời gian Google yêu cầu), phản hồi bị cắt (tự tăng giới hạn token, mặc định 16 000); chỉ có key một nhà cung cấp thì tự dùng nhà cung cấp đó; thông báo lỗi tiếng Việt kèm nút "Mở Cài đặt AI".
+- **AI soạn bài trình chiếu tương tác**: từ chủ đề hoặc giáo án đã lưu → slide nội dung xen hoạt động điện thoại; đáp án được kiểm tra và AI giải lại để đối chiếu; slide nghi sai ghi "⚠ CẦN KIỂM TRA".
+- **Trình soạn giao diện kiểu PowerPoint**: thanh công cụ dạng thẻ; kéo thả, đổi cỡ, đường gióng; bấm đúp gõ chữ ngay trên slide; hộp chữ có công thức, hình, ảnh từ máy/thư viện/dán; màu, cỡ chữ, căn lề; hoàn tác/làm lại; phím tắt; bố cục slide trống. Xuất PowerPoint thành hộp chữ/hình/ảnh PowerPoint thật.
+- **Mở lớp – QR ngay trên ứng dụng**: Trang chủ có lối vào AI soạn bài trình chiếu, Thiết kế, Nhập PowerPoint/PDF, Mở lớp – QR (chọn bài → QR hiện ngay).
+- **Cài PowerPoint Add-in một chạm** (Lớp học trên máy này, Windows): HTTPS chỉ trên máy (chứng chỉ localhost do CA riêng giới hạn `localhost`, khóa CA hủy sau khi ký), đăng ký manifest cho tài khoản Windows hiện tại, **mã ghép nối 6 số** để đăng nhập trong PowerPoint; nút Gỡ. Lệnh cũng có ở thẻ "Trình chiếu" của trình soạn.
+- Kiểm thử: 218 test; E2E ClassPoint 20 bước; `--self-test-addin` trên CI Windows.
+
 ### Bài giảng tương tác kiểu ClassPoint — học sinh nhận slide và trả lời trên điện thoại
 - **Nhập trực tiếp PowerPoint (.pptx, .ppt) hoặc PDF**. Bài PowerPoint được chuyển bằng Microsoft PowerPoint trên máy (PowerShell/COM), hoặc LibreOffice nếu không có PowerPoint: mỗi trang thành một slide ảnh, giữ nguyên hình thức. Máy không có cả hai: tự đọc tệp .pptx (chữ, ảnh, ghi chú), báo rõ bố cục gốc không giữ được. Tiêu đề, chữ (cho AI) và ghi chú người trình bày lấy từ tệp .pptx; bỏ slide ẩn.
 - **Slide hoạt động** xen giữa bài: trắc nghiệm, Đúng/Sai, trả lời ngắn (chấm tự động) và **đám mây từ, bình chọn, trả lời mở** (không chấm điểm); lấy câu từ ngân hàng.

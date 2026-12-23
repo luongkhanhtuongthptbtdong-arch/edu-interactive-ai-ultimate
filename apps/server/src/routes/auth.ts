@@ -120,6 +120,32 @@ export function authRouter(ctx: AppContext) {
     }),
   );
 
+  /**
+   * Chế độ máy này: PowerPoint Add-in đổi mã ghép nối 6 số (hiện trong ứng dụng giáo viên) lấy phiên đăng nhập của
+   * tài khoản giáo viên trên máy. Không có ở máy chủ trường (trả 404).
+   */
+  r.post(
+    '/pair',
+    authLimiter,
+    ah(async (req, res) => {
+      const p = ctx.pairing;
+      if (!config.LOCAL_MODE || !p) throw new HttpError(404, 'not_found', 'Máy chủ này không dùng mã ghép nối. Hãy đăng nhập bằng email và mật khẩu.');
+      const code = String((req.body as { code?: unknown } | undefined)?.code ?? '').replace(/\s/g, '');
+      const r0 = p.store.consume(code);
+      if (r0 !== 'ok')
+        throw unauthorized(
+          r0 === 'none' ? 'Mã ghép nối đã hết hạn hoặc chưa được tạo. Trong ứng dụng EDU, bấm "Lấy mã ghép nối" để có mã mới.' : 'Mã ghép nối không đúng.',
+          r0 === 'none' ? 'pairing_expired' : 'pairing_invalid',
+        );
+      const user = (await db.query<UserRow>('SELECT * FROM users WHERE lower(email) = lower($1)', [p.teacherEmail])).rows[0];
+      if (!user || user.status !== 'active') throw forbidden('Chưa có tài khoản giáo viên trên máy này. Hãy mở ứng dụng EDU trước.', 'no_teacher');
+      await db.query('INSERT INTO login_events (user_id, email, ip, user_agent, success, reason) VALUES ($1,$2,$3,$4,true,$5)', [
+        user.id, user.email, clientIp(req), req.get('user-agent')?.slice(0, 300) ?? null, 'pairing_code',
+      ]);
+      res.json(await issueTokens(user, req));
+    }),
+  );
+
   /** Xoay vòng refresh token; dùng lại token cũ => thu hồi cả họ token (phát hiện bị đánh cắp). */
   r.post(
     '/refresh',

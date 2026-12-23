@@ -21,6 +21,7 @@ const JSZip = require(require.resolve('jszip', { paths: [path.resolve(__dirname,
 const { makeLessonPdf, LESSON } = require('../fixtures/make-lesson-pdf.cjs');
 const { makeLessonPptx } = require('../fixtures/make-lesson-pptx.cjs');
 const zlib = require('node:zlib');
+const { officeStub } = require('./office-stub.cjs');
 
 /** Ảnh PNG thật (dải màu 320×200) để chèn vào slide. */
 function makePng(w = 320, h = 200) {
@@ -460,6 +461,47 @@ async function launch(extra) {
       await show.waitFor({ state: 'detached' });
       await ph.getByText('Phiên học đã kết thúc').waitFor();
       await ctx.close();
+    });
+
+    await step('PowerPoint Add-in trên máy này: task pane qua https://localhost, đăng nhập bằng mã ghép nối', async () => {
+      await a.nav('Lớp học tương tác trực tiếp');
+      const card = a.win.locator('details[aria-label="PowerPoint Add-in"]');
+      await card.locator('summary').click();
+      // Môi trường kiểm thử là Linux: nút cài một chạm (registry Windows) bị tắt và có lý do rõ ràng.
+      await card.getByText(/Cài một chạm chỉ có trên Windows/).waitFor();
+      assert.equal(await card.getByRole('button', { name: 'Cài vào PowerPoint' }).isDisabled(), true);
+      const url = (await card.getByTestId('addin-url').textContent()).trim();
+      assert.match(url, /^https:\/\/localhost:\d+\/addin\/$/);
+      await card.getByRole('button', { name: 'Lấy mã ghép nối' }).click();
+      const code = (await card.getByTestId('pair-code').textContent()).replace(/\D/g, '');
+      assert.match(code, /^\d{6}$/);
+      await a.win.screenshot({ path: path.join(SHOTS, '47-addin-pairing.png') });
+      // Mở một lớp (Trang chủ → Mở lớp – QR) để task pane có phiên đang mở.
+      await a.nav('Trang chủ');
+      await a.win.getByRole('button', { name: /Mở lớp – QR/ }).click();
+      await a.win.getByRole('dialog', { name: 'Mở lớp – chọn bài để dạy' }).getByRole('listitem').filter({ hasText: 'Phương trình bậc hai một ẩn' }).getByRole('button', { name: /Dạy – hiện QR/ }).click();
+      const show = a.win.getByRole('dialog', { name: 'Trình chiếu' });
+      const joinCode = (await show.getByTestId('join-code').textContent({ timeout: 30_000 })).trim();
+      // Task pane mở trong Chromium (thay PowerPoint): Office.js giả lập; chứng chỉ localhost chưa được hệ điều hành
+      // kiểm thử tin cậy nên bỏ qua kiểm tra chứng chỉ ở trình duyệt này (việc tin cậy được kiểm ở kiểm thử máy chủ).
+      const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 360, height: 800 }, deviceScaleFactor: 2 });
+      const pane = await ctx.newPage();
+      await pane.route('https://appsforoffice.microsoft.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: officeStub({ PowerPointApi: '1.4', ImageCoercion: '1.2' }) }));
+      await pane.goto(url);
+      await pane.getByLabel('Mã ghép nối').fill('000000' === code ? '111111' : '000000');
+      await pane.getByRole('button', { name: 'Kết nối' }).click();
+      await pane.getByRole('alert').filter({ hasText: 'Mã ghép nối không đúng.' }).waitFor();
+      await pane.getByLabel('Mã ghép nối').fill(`${code.slice(0, 3)} ${code.slice(3)}`);
+      await pane.getByRole('button', { name: 'Kết nối' }).click();
+      await pane.getByLabel('Mã ghép nối').waitFor({ state: 'detached' });
+      await pane.getByRole('button', { name: /Phương trình bậc hai một ẩn/ }).click();
+      await pane.getByTestId('join-code').filter({ hasText: joinCode }).waitFor();
+      await pane.screenshot({ path: path.join(SHOTS, '48-addin-taskpane-local.png') });
+      await ctx.close();
+      await a.win.keyboard.press('Escape');
+      await a.win.keyboard.press('Escape');
+      await a.win.getByRole('alertdialog', { name: 'Thoát trình chiếu' }).getByRole('button', { name: 'Kết thúc lớp và thoát' }).click();
+      await show.waitFor({ state: 'detached' });
     });
 
     // Nhập PowerPoint trực tiếp. Môi trường kiểm thử (Linux) không có Microsoft PowerPoint: thử bằng LibreOffice

@@ -85,6 +85,12 @@ export const api = {
     setTokens(r);
     return r.user;
   },
+  /** Chế độ "Lớp học trên máy này": đăng nhập bằng mã ghép nối 6 số hiện trong ứng dụng EDU. */
+  async pair(code: string): Promise<User> {
+    const r = await raw<{ accessToken: string; refreshToken: string; user: User }>('POST', '/api/auth/pair', { code });
+    setTokens(r);
+    return r.user;
+  },
   async logout() {
     const t = refresh;
     access = refresh = null;

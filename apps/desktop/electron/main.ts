@@ -13,7 +13,8 @@ import { LicenseGuard, type AppMode } from './license-guard.js';
 import { LocalClassroom } from './local-mode.js';
 import { OwnerTools } from './owner-tools.js';
 import { allowFirewall, firewallStatus } from './firewall.js';
-import { selfTestFirewall, selfTestLocalServer, selfTestPptx, writeResult } from './self-test.js';
+import { selfTestAddin, selfTestFirewall, selfTestLocalServer, selfTestPptx, writeResult } from './self-test.js';
+import { AddinInstaller } from './addin-install.js';
 import { machineCode } from '@edu/license';
 import { ContentStore } from './content-store.js';
 import { extractDocument } from './doc-extract.js';
@@ -156,6 +157,36 @@ async function bootstrap() {
   ipcMain.handle(
     'local:allowFirewall',
     safe(() => allowFirewall(process.env.PORTABLE_EXECUTABLE_FILE || process.execPath, localClass.status().port ?? localClass.port)),
+  );
+  // ---- PowerPoint Add-in trên chính máy này (chế độ Lớp học trên máy này) ----
+  const addin = new AddinInstaller(join(app.getPath('userData'), 'powerpoint-addin'));
+  const addinBase = () => {
+    const i = localClass.addinInfo();
+    return { url: i.url, thumbprint: i.thumbprint, reason: !localClass.status().running ? 'Hãy bật "Lớp học trên máy này" trước.' : i.error };
+  };
+  ipcMain.handle('addin:status', safe(() => addin.status(addinBase())));
+  ipcMain.handle(
+    'addin:install',
+    safe(async () => {
+      const i = localClass.addinInfo();
+      if (!i.url || !i.caPem || !i.thumbprint) throw new Error(i.error ?? 'Lớp học trên máy này chưa mở cổng HTTPS cho Add-in. Hãy khởi động lại ứng dụng.');
+      await addin.install(i.url, i.caPem, i.thumbprint);
+      return addin.status(addinBase());
+    }),
+  );
+  ipcMain.handle(
+    'addin:uninstall',
+    safe(async () => {
+      await addin.uninstall(localClass.addinInfo().thumbprint);
+      return addin.status(addinBase());
+    }),
+  );
+  ipcMain.handle(
+    'addin:pairCode',
+    safe(() => {
+      const c = localClass.newPairingCode();
+      return { code: c.code, expiresAt: c.expiresAt.toISOString() };
+    }),
   );
   ipcMain.handle('license:activateOffline', async (_e, code: unknown) => {
     const r = guard.activateOffline(str(code, 8000));
@@ -909,7 +940,7 @@ function createWindow() {
   win.on('closed', () => (win = null));
 }
 
-const selfTest = process.argv.find((a) => a === '--self-test-local-server' || a === '--self-test-firewall' || a === '--self-test-pptx');
+const selfTest = process.argv.find((a) => a === '--self-test-local-server' || a === '--self-test-firewall' || a === '--self-test-pptx' || a === '--self-test-addin');
 if (selfTest) {
   // Chế độ tự kiểm tra (CI): không mở cửa sổ, ghi kết quả JSON ra EDU_SELF_TEST_OUT (hoặc stdout) rồi thoát.
   app
@@ -920,7 +951,9 @@ if (selfTest) {
           ? await selfTestFirewall(process.env.PORTABLE_EXECUTABLE_FILE || process.execPath)
           : selfTest === '--self-test-pptx'
             ? await selfTestPptx()
-            : await selfTestLocalServer(localResourcesDir);
+            : selfTest === '--self-test-addin'
+              ? await selfTestAddin(localResourcesDir)
+              : await selfTestLocalServer(localResourcesDir);
       await writeResult(process.env.EDU_SELF_TEST_OUT, r);
       app.exit(r.ok ? 0 : 1);
     })

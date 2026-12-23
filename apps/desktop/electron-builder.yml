@@ -28,6 +28,9 @@ extraResources:
     to: migrations
   - from: local-dist/student-web
     to: student-web
+  # PowerPoint Add-in (task pane) phục vụ qua https://localhost trên máy giáo viên
+  - from: local-dist/powerpoint-addin
+    to: powerpoint-addin
 asar: true
 # Ứng dụng không dùng electron-updater: kiểm tra cập nhật qua API máy chủ (/api/versions/latest), nên không sinh latest.yml.
 publish: null

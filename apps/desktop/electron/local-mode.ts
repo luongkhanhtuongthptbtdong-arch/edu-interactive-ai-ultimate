@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
-import { startLocalServer, LOCAL_TEACHER_EMAIL, type LanAddress, type LocalServer } from '@edu/server/local';
+import { certInfo, createLocalhostCert, startLocalServer, LOCAL_TEACHER_EMAIL, type LanAddress, type LocalServer } from '@edu/server/local';
 import type { LocalDb } from './local-db.js';
 import type { SecureStore } from './secure-store.js';
 
@@ -56,6 +56,50 @@ export class LocalClassroom {
     return all[name]!;
   }
 
+  private getSecret(name: string): string | null {
+    if (this.secure.available) return this.secure.get(`local.${name}`) ?? null;
+    const file = join(this.paths.userData, 'local-secrets.json');
+    return existsSync(file) ? ((JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>)[name] ?? null) : null;
+  }
+  private setSecret(name: string, v: string) {
+    if (this.secure.available) return this.secure.set(`local.${name}`, v);
+    const file = join(this.paths.userData, 'local-secrets.json');
+    const all: Record<string, string> = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>) : {};
+    all[name] = v;
+    writeFileSync(file, JSON.stringify(all), { mode: 0o600 });
+    chmodSync(file, 0o600);
+  }
+
+  /**
+   * Chứng chỉ HTTPS localhost cho PowerPoint Add-in: sinh một lần trên máy (khóa riêng cất bằng safeStorage),
+   * làm mới khi còn dưới 30 ngày. Đổi chứng chỉ => phải bấm "Cài vào PowerPoint" lại để Windows tin cậy chứng chỉ mới.
+   */
+  private async addinCert(): Promise<{ certPem: string; keyPem: string; thumbprint: string }> {
+    const certPem = this.db.get<string>('local.addinCert');
+    const keyPem = this.getSecret('addinKey');
+    const info = certPem ? certInfo(certPem) : null;
+    if (certPem && keyPem && info && info.notAfter.getTime() - Date.now() > 30 * 86400_000) return { certPem, keyPem, thumbprint: info.thumbprint };
+    const c = await createLocalhostCert();
+    this.setSecret('addinKey', c.keyPem);
+    this.db.set('local.addinCert', c.certPem);
+    return c;
+  }
+  /** Chứng chỉ CA của add-in (PEM công khai + thumbprint) và địa chỉ HTTPS; url null nếu máy chủ chưa chạy. */
+  addinInfo(): { url: string | null; caPem: string | null; thumbprint: string | null; error: string | null } {
+    const certPem = this.db.get<string>('local.addinCert');
+    const info = certPem ? certInfo(certPem) : null;
+    return {
+      url: this.server?.addinBaseUrl ?? null,
+      caPem: info?.caPem ?? null,
+      thumbprint: info?.thumbprint ?? null,
+      error: this.server?.addinError ?? null,
+    };
+  }
+  newPairingCode() {
+    if (!this.server) throw new Error('Lớp học trên máy này chưa chạy.');
+    return this.server.newPairingCode();
+  }
+
   get preferredAddress(): string | null {
     return this.db.get<string>('local.address');
   }
@@ -104,6 +148,10 @@ export class LocalClassroom {
         pgliteAssetsDir: r ? join(r, 'pglite') : undefined,
         migrationsDir: r ? join(r, 'migrations') : undefined,
         studentWebDir: r ? join(r, 'student-web') : undefined,
+        addinWebDir: r ? join(r, 'powerpoint-addin') : undefined,
+        addinTls: await this.addinCert()
+          .then((c) => ({ certPem: c.certPem, keyPem: c.keyPem, port: Number(process.env.EDU_ADDIN_PORT) || 47873 }))
+          .catch((e: Error) => (console.log(`[addin] không tạo được chứng chỉ: ${e.message}`), undefined)),
         port: Number(process.env.EDU_LOCAL_PORT) || this.port,
         jwtSecret: this.secret('jwtSecret', () => randomBytes(48).toString('base64url')),
         aiKeysEncryptionKey: this.secret('aiKeysKey', () => randomBytes(32).toString('base64')),

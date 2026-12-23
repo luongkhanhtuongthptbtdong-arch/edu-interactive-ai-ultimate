@@ -1,5 +1,14 @@
 import type { LeasePayload, PublicUser } from '@edu/shared';
 
+export interface AddinStatus {
+  supported: boolean;
+  reason: string | null;
+  registered: boolean;
+  certTrusted: boolean;
+  url: string | null;
+  manifestPath: string;
+}
+
 export interface ApiResult<T = unknown> {
   ok: boolean;
   status: number;
@@ -165,6 +174,11 @@ export interface EduBridge {
     setTeacherName(name: string): Promise<Local<{ user: PublicUser | null; local: LocalStatus }>>;
     firewallStatus(): Promise<FirewallStatus>;
     allowFirewall(): Promise<Local<FirewallStatus>>;
+    /** PowerPoint Add-in trên máy này (Windows). */
+    addinStatus(): Promise<Local<AddinStatus>>;
+    addinInstall(): Promise<Local<AddinStatus>>;
+    addinUninstall(): Promise<Local<AddinStatus>>;
+    addinPairCode(): Promise<Local<{ code: string; expiresAt: string }>>;
   };
   owner: {
     status(): Promise<OwnerStatus>;

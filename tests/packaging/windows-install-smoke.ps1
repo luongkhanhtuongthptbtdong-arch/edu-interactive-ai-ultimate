@@ -51,6 +51,8 @@ function SelfTest($flag, $name) {
 SelfTest "--self-test-local-server" "lop-hoc-tren-may"
 # Nhập PowerPoint: gọi PowerPoint qua PowerShell/COM trên Windows thật (không có Office thì phải nhận ra và dùng cách khác).
 SelfTest "--self-test-pptx" "nhap-powerpoint"
+# PowerPoint Add-in trên máy này: HTTPS localhost từ bản cài, mã ghép nối, đăng ký manifest bằng reg.exe (khóa thử nghiệm).
+SelfTest "--self-test-addin" "powerpoint-addin"
 # Nút "Cho phép học sinh kết nối": thêm quy tắc tường lửa (runner CI là quản trị viên, không có hộp thoại UAC).
 SelfTest "--self-test-firewall" "tuong-lua"
 $rule = netsh advfirewall firewall show rule name="EDU INTERACTIVE - Lop hoc tren may nay" verbose | Out-String

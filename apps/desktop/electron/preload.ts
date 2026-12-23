@@ -29,6 +29,10 @@ contextBridge.exposeInMainWorld('edu', {
     setTeacherName: (name: string) => ipcRenderer.invoke('local:setTeacherName', name),
     firewallStatus: () => ipcRenderer.invoke('local:firewallStatus'),
     allowFirewall: () => ipcRenderer.invoke('local:allowFirewall'),
+    addinStatus: () => ipcRenderer.invoke('addin:status'),
+    addinInstall: () => ipcRenderer.invoke('addin:install'),
+    addinUninstall: () => ipcRenderer.invoke('addin:uninstall'),
+    addinPairCode: () => ipcRenderer.invoke('addin:pairCode'),
   },
   owner: {
     status: () => ipcRenderer.invoke('owner:status'),

@@ -50,7 +50,7 @@ Cách dùng giống ClassPoint: thầy/cô chiếu bài giảng như bình thư�
    - **Hiệu ứng động, video, âm thanh** không chuyển sang được.
    - Tệp có mật khẩu: bỏ mật khẩu trước (PowerPoint → File → Info → Protect Presentation).
    - Cũng có thể soạn slide ngay trong ứng dụng, hoặc bấm **Tạo từ giáo án**.
-2. **Thêm hoạt động.** Chọn slide, rồi bấm một nút ở mục **Thêm hoạt động tương tác**. Slide hoạt động mới nằm ngay sau slide đang chọn.
+2. **Thêm hoạt động.** Chọn slide, mở thẻ **Tương tác** trên thanh công cụ, rồi bấm một loại hoạt động. Slide hoạt động mới nằm ngay sau slide đang chọn.
    - **Trắc nghiệm, Đúng/Sai, Trả lời ngắn**: chấm điểm tự động.
    - **Đám mây từ, Bình chọn, Trả lời mở**: không chấm điểm. Dùng để khởi động, hỏi ý kiến, hoặc kiểm tra nhanh mức hiểu bài.
    - **Câu hỏi từ ngân hàng**: lấy câu đã có sẵn.
@@ -85,6 +85,39 @@ Cách dùng giống ClassPoint: thầy/cô chiếu bài giảng như bình thư�
 | ![Đám mây từ trên màn chiếu](screenshots/39-presenter-word-cloud.png) | ![Học sinh nhận slide trên điện thoại](screenshots/38-phone-slide.png) |
 
 Học sinh chỉ nhận được nội dung slide. **Ghi chú người trình bày, đáp án và lời giải không được gửi** tới điện thoại, cho tới khi thầy/cô bấm Công bố đáp án.
+
+## Phần 1c — AI soạn bài và thiết kế slide như PowerPoint
+
+### AI soạn cả bài trình chiếu
+1. Ở **Trang chủ**, bấm **AI soạn bài trình chiếu** (hoặc thẻ **AI** trong màn hình thiết kế).
+2. Chọn môn, lớp, gõ tên bài. Có thể chọn một **giáo án đã lưu** để AI bám theo.
+3. Chọn các hoạt động muốn có (đám mây từ, trắc nghiệm, Đúng/Sai, bình chọn…), số slide, rồi bấm **Soạn bằng AI** (khoảng 1–2 phút).
+4. Bài mở ngay trong màn hình thiết kế. Ứng dụng đã cho AI **giải lại từng câu** để đối chiếu đáp án. Slide có nghi vấn ghi **"⚠ CẦN KIỂM TRA"** trong ghi chú — sửa xong mới dạy.
+
+![AI soạn bài trình chiếu: cảnh báo câu nghi sai đáp án](screenshots/44-ai-deck.png)
+
+### Thiết kế slide trực tiếp
+- Thanh công cụ có các thẻ **Trang đầu, Chèn, Thiết kế, Tương tác, AI, Trình chiếu** như PowerPoint.
+- **Bấm đúp** vào tiêu đề/nội dung trên slide để gõ trực tiếp. Thẻ **Chèn**: hộp chữ, công thức (ví dụ `$\frac{a}{b}$`), hình, ảnh từ máy hoặc thư viện. Có thể dán ảnh chụp màn hình bằng **Ctrl+V**.
+- Kéo để di chuyển, kéo ô vuông nhỏ để đổi cỡ (giữ Shift giữ tỉ lệ). Bảng bên phải đổi màu chữ, màu nền, viền, cỡ chữ.
+- Phím tắt: Ctrl+Z hoàn tác, Ctrl+Y làm lại, Ctrl+S lưu, Ctrl+D nhân bản, Delete xóa, mũi tên dịch chuyển, F5 trình chiếu.
+- **Xuất PowerPoint**: hộp chữ, hình và ảnh trở thành đối tượng PowerPoint sửa được.
+
+![Thiết kế slide kiểu PowerPoint](screenshots/45-editor-powerpoint.png)
+
+### Mở lớp bằng QR ngay
+- **Trang chủ → Mở lớp – QR**: chọn bài, bấm **Dạy – hiện QR**. Lớp mở và mã QR hiện ngay trên màn chiếu.
+- Trong màn hình thiết kế: nút **QR vào lớp** ở góc trên.
+
+### Dạy bằng chính PowerPoint (Add-in) — chỉ Windows, chế độ "Lớp học trên máy này"
+1. Vào **Lớp học tương tác trực tiếp → PowerPoint Add-in** (hoặc thẻ **Trình chiếu → Cài PowerPoint Add-in** trong màn hình thiết kế), bấm **Cài vào PowerPoint**.
+2. Windows hỏi có tin cậy chứng chỉ **"EDU INTERACTIVE localhost CA"** — chọn **Yes**. Chứng chỉ chỉ dùng cho kết nối bên trong chính máy này; ứng dụng đã hủy khóa ký nên không dùng được cho trang web khác.
+3. **Đóng hẳn PowerPoint rồi mở lại.** Trên thẻ **Home** có nút **EDU INTERACTIVE** (nếu không thấy: Home → Add-ins → Developer Add-ins).
+4. Bấm **Lấy mã ghép nối** trong ứng dụng EDU, nhập mã 6 số vào bảng add-in. Mã dùng một lần, hết hạn sau 10 phút.
+5. Trong PowerPoint: chọn phiên đang mở, **Chèn slide mã vào lớp + QR**, mở/đóng/công bố câu hỏi. Ứng dụng EDU phải đang mở.
+- Gỡ: bấm **Gỡ Add-in** (Windows hỏi xác nhận xóa chứng chỉ).
+
+![Mã ghép nối Add-in](screenshots/47-addin-pairing.png)
 
 ## Phần 2 — Học sinh quét QR mà không vào được
 

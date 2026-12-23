@@ -2,7 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import { join } from 'node:path';
-import { startLocalServer, LOCAL_TEACHER_EMAIL, type LocalServer } from '@edu/server/local';
+import { createLocalhostCert, startLocalServer, LOCAL_TEACHER_EMAIL, type LocalServer } from '@edu/server/local';
+import https from 'node:https';
+import { AddinInstaller, LOCAL_ADDIN_ID } from './addin-install.js';
 import PptxGenJS from 'pptxgenjs';
 import { allowFirewall, firewallStatus } from './firewall.js';
 import { convertToPdf, findSoffice, importPresentation, readPptx } from './pptx-import.js';
@@ -196,6 +198,69 @@ export async function selfTestPptx(): Promise<{ ok: boolean; steps: Step[] }> {
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
   return { ok: steps.length > 0 && steps.every((x) => x.ok), steps };
+}
+
+/**
+ * Tự kiểm tra PowerPoint Add-in trên máy này (CI Windows, bản đã cài): chứng chỉ localhost, cổng HTTPS phục vụ task
+ * pane từ resources/powerpoint-addin, đăng nhập bằng mã ghép nối, ghi/xóa đăng ký manifest bằng reg.exe (vào khóa
+ * thử nghiệm riêng, không đụng cấu hình Office). KHÔNG thêm chứng chỉ vào kho tin cậy (việc đó hiện hộp thoại Windows
+ * cho người dùng xác nhận) — chỉ kiểm tra certutil tra cứu được kho.
+ */
+export async function selfTestAddin(resourcesDir: string): Promise<{ ok: boolean; steps: Step[] }> {
+  const steps: Step[] = [];
+  const check = (name: string, ok: boolean, detail?: string) => {
+    steps.push({ name, ok, detail });
+    if (!ok) throw new Error(`${name}: ${detail ?? 'thất bại'}`);
+  };
+  const get = (url: string, ca: string, method = 'GET', body?: unknown) =>
+    new Promise<{ status: number; text: string }>((resolve, reject) => {
+      const r = https.request(url, { method, ca, headers: body ? { 'content-type': 'application/json' } : {} }, (res) => {
+        let d = '';
+        res.on('data', (c) => (d += c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, text: d }));
+      });
+      r.on('error', reject);
+      r.end(body ? JSON.stringify(body) : undefined);
+    });
+  const dir = await mkdtemp(join(os.tmpdir(), 'edu-addin-'));
+  let s: LocalServer | null = null;
+  const testKey = 'HKCU\\Software\\EDU-INTERACTIVE-SelfTest\\WEF\\Developer';
+  const inst = new AddinInstaller(dir, { registryKey: testKey });
+  try {
+    const cert = await createLocalhostCert();
+    check('tạo chứng chỉ HTTPS localhost (CA riêng giới hạn localhost)', /BEGIN CERTIFICATE/.test(cert.caPem), cert.thumbprint);
+    s = await startLocalServer({
+      port: 0,
+      jwtSecret: randomBytes(48).toString('base64url'),
+      aiKeysEncryptionKey: randomBytes(32).toString('base64'),
+      pgliteAssetsDir: join(resourcesDir, 'pglite'),
+      migrationsDir: join(resourcesDir, 'migrations'),
+      addinWebDir: join(resourcesDir, 'powerpoint-addin'),
+      addinTls: { certPem: cert.certPem, keyPem: cert.keyPem, port: 0 },
+    });
+    check('mở cổng HTTPS cho Add-in', !!s.addinBaseUrl, s.addinBaseUrl ?? s.addinError ?? '');
+    const page = await get(`${s.addinBaseUrl}/addin/index.html`, cert.caPem);
+    check('task pane phục vụ qua https://localhost từ bản cài', page.status === 200 && /<div id="root"/.test(page.text), `HTTP ${page.status}`);
+    await s.ensureTeacher('Giáo viên kiểm thử', randomBytes(24).toString('base64url'));
+    const { code } = s.newPairingCode();
+    const pair = await get(`${s.addinBaseUrl}/api/auth/pair`, cert.caPem, 'POST', { code });
+    check('đăng nhập Add-in bằng mã ghép nối', pair.status === 200 && pair.text.includes('accessToken'), `HTTP ${pair.status}`);
+    const r = await inst.install(s.addinBaseUrl!, cert.caPem, cert.thumbprint, { trustCert: false });
+    check('ghi manifest + đăng ký bằng reg.exe', await inst.registered(), inst.manifestPath);
+    const xml = await readFile(inst.manifestPath, 'utf8');
+    check('manifest trỏ tới task pane trên máy này', xml.includes(`${s.addinBaseUrl}/addin/index.html`) && xml.includes(LOCAL_ADDIN_ID));
+    check('certutil tra cứu kho chứng chỉ người dùng (chứng chỉ thử chưa được tin cậy)', r.certTrusted === false);
+    await inst.uninstall(cert.thumbprint);
+    check('gỡ đăng ký Add-in', !(await inst.registered()));
+    return { ok: true, steps };
+  } catch (err) {
+    if (!steps.some((x) => !x.ok)) steps.push({ name: 'lỗi', ok: false, detail: (err as Error).message });
+    return { ok: false, steps };
+  } finally {
+    await s?.close().catch(() => undefined);
+    await inst.uninstall(null).catch(() => undefined);
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
 }
 
 export async function writeResult(file: string | undefined, result: unknown) {
