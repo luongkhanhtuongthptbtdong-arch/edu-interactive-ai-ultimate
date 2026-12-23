@@ -10,6 +10,8 @@ export interface GatewayOptions {
   fallback?: GatewayRoute | null;
   maxRetries?: number; // số lần thử lại mỗi nhà cung cấp cho lỗi tạm thời
   baseDelayMs?: number;
+  /** Chờ tối đa bao lâu theo gợi ý Retry-After của nhà cung cấp (mặc định 65 giây). */
+  maxRetryAfterMs?: number;
   sleep?: (ms: number) => Promise<void>;
   onAttempt?: (info: { provider: ProviderId; model: string; attempt: number; error?: AiError; result?: GenerateResult }) => void;
 }
@@ -42,7 +44,11 @@ export class AiGateway {
           if (signal?.aborted) throw err;
           // Hết hạn mức / sai key / không có mô hình: chuyển nhà cung cấp ngay.
           if (!err.retryable) break;
-          if (attempt < maxRetries) await sleep(base * 2 ** attempt + Math.floor(Math.random() * 250));
+          if (attempt < maxRetries) {
+            // Giới hạn tốc độ (vd. key Gemini miễn phí: số lượt/phút): đợi đúng thời gian nhà cung cấp gợi ý, tối đa 65 giây.
+            const hinted = err.retryAfterMs !== undefined && err.retryAfterMs <= (this.opts.maxRetryAfterMs ?? 65_000) ? err.retryAfterMs : 0;
+            await sleep(Math.max(hinted, base * 2 ** attempt + Math.floor(Math.random() * 250)));
+          }
         }
       }
     }

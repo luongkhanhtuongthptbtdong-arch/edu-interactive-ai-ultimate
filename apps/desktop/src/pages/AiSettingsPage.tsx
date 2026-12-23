@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { MODULES } from '@edu/shared';
 import { CheckCircle2, PlugZap, Trash2 } from 'lucide-react';
 import { useApp } from '../lib/app-context';
 import { api, edu } from '../lib/bridge';
@@ -34,6 +36,17 @@ export function useAiStatus() {
   return { status, error };
 }
 
+/** Lỗi AI kèm nút mở thẳng mục Cài đặt AI (nơi sửa key / mô hình). */
+export function AiErrorBox({ message, kind = 'error' }: { message: string; kind?: 'error' | 'warn' }) {
+  const navigate = useNavigate();
+  return (
+    <Alert kind={kind}>
+      <div>{message}</div>
+      <button className="mt-1 text-sm font-semibold underline" onClick={() => navigate(MODULES.find((m) => m.id === 'ai-settings')!.path)}>Mở Cài đặt AI</button>
+    </Alert>
+  );
+}
+
 function TeacherAiStatus() {
   const { status, error } = useAiStatus();
   return (
@@ -61,6 +74,22 @@ function OwnerAiSettings({ local = false }: { local?: boolean }) {
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [priceText, setPriceText] = useState('');
+  const [models, setModels] = useState<Partial<Record<Provider, string[]>>>({});
+  const [picking, setPicking] = useState<Provider | null>(null);
+  const autoModel = async (p: Provider) => {
+    setPicking(p);
+    setErr(null);
+    setMsg(null);
+    try {
+      const r = await api<{ model: string }>('POST', `/api/admin/ai/auto-model/${p}`);
+      setMsg(`Đã chọn mô hình ${r.model} cho ${PROVIDER_LABEL[p]}.`);
+      await load();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setPicking(null);
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -109,10 +138,12 @@ function OwnerAiSettings({ local = false }: { local?: boolean }) {
           : 'AI Gateway phía máy chủ — API key được mã hóa AES-256-GCM, không bao giờ gửi tới ứng dụng giáo viên/học sinh.'}
       />
       {!enc && <Alert kind="error">Máy chủ chưa đặt biến môi trường <code>AI_KEYS_ENCRYPTION_KEY</code> nên chưa thể lưu API key. Xem docs/DEPLOYMENT.md.</Alert>}
-      <Alert kind="info">API key phải lấy từ trang nhà phát triển của nhà cung cấp (OpenAI Platform hoặc Google AI Studio) và có phát sinh chi phí theo lượng dùng. Tài khoản ChatGPT Plus / Gemini Advanced <b>không</b> cung cấp API key.</Alert>
+      <Alert kind="info">
+        API key phải lấy từ trang nhà phát triển của nhà cung cấp: <b>Google AI Studio</b> (aistudio.google.com/apikey — hiện có hạn mức dùng miễn phí, bị giới hạn số lượt mỗi phút/mỗi ngày theo chính sách của Google) hoặc <b>OpenAI Platform</b> (tính phí theo lượng dùng). Tài khoản ChatGPT Plus / Gemini Advanced <b>không</b> cung cấp API key. Chỉ cần một key là dùng được; có cả hai thì nên đặt key còn lại làm dự phòng.
+      </Alert>
       <div className="grid gap-4 md:grid-cols-2">
         {(['openai', 'gemini'] as const).map((p) => (
-          <KeyCard key={p} provider={p} info={keys[p]} disabled={!enc} onChanged={() => void load()} />
+          <KeyCard key={p} provider={p} info={keys[p]} disabled={!enc} onChanged={() => void load()} onModels={(m) => setModels((x) => ({ ...x, [p]: m }))} />
         ))}
       </div>
       <div className="card grid gap-3 sm:grid-cols-3">
@@ -125,8 +156,23 @@ function OwnerAiSettings({ local = false }: { local?: boolean }) {
           <select id="fp" className="input" value={s.fallbackProvider ?? ''} onChange={(e) => setS({ ...s, fallbackProvider: (e.target.value || null) as Provider | null })}>
             <option value="">Không dùng</option>{s.primaryProvider !== 'openai' && <option value="openai">OpenAI (GPT)</option>}{s.primaryProvider !== 'gemini' && <option value="gemini">Google Gemini</option>}</select></div>
         <div />
-        <div><label className="label" htmlFor="om">Mô hình OpenAI</label><input id="om" className="input" value={s.openaiModel} onChange={(e) => setS({ ...s, openaiModel: e.target.value })} /></div>
-        <div><label className="label" htmlFor="gm">Mô hình Gemini</label><input id="gm" className="input" value={s.geminiModel} onChange={(e) => setS({ ...s, geminiModel: e.target.value })} /></div>
+        {(['openai', 'gemini'] as const).map((p) => {
+          const field = p === 'openai' ? 'openaiModel' : 'geminiModel';
+          return (
+            <div key={p}>
+              <label className="label" htmlFor={p === 'openai' ? 'om' : 'gm'}>Mô hình {p === 'openai' ? 'OpenAI' : 'Gemini'}</label>
+              <div className="flex gap-1">
+                <input id={p === 'openai' ? 'om' : 'gm'} className="input" list={`models-${p}`} value={s[field]} onChange={(e) => setS({ ...s, [field]: e.target.value })} />
+                {keys[p].configured && (
+                  <button type="button" className="btn-ghost shrink-0 px-2 text-xs" disabled={!!picking} onClick={() => void autoModel(p)} title="Chọn mô hình còn hoạt động từ danh sách của API key">
+                    {picking === p ? <Spinner /> : 'Tự chọn'}
+                  </button>
+                )}
+              </div>
+              <datalist id={`models-${p}`}>{(models[p] ?? []).map((m) => <option key={m} value={m} />)}</datalist>
+            </div>
+          );
+        })}
         <div><label className="label" htmlFor="tp">Nhiệt độ (0–2)</label><input id="tp" type="number" step="0.1" min={0} max={2} className="input" value={s.temperature} onChange={(e) => setS({ ...s, temperature: num(e.target.value) })} /></div>
         <div><label className="label" htmlFor="mt">Token đầu ra tối đa</label><input id="mt" type="number" className="input" value={s.maxOutputTokens} onChange={(e) => setS({ ...s, maxOutputTokens: num(e.target.value) })} /></div>
         <div><label className="label" htmlFor="dl">Lượt/giáo viên/ngày (0 = không giới hạn)</label><input id="dl" type="number" min={0} className="input" value={s.dailyRequestsPerUser} onChange={(e) => setS({ ...s, dailyRequestsPerUser: num(e.target.value) })} /></div>
@@ -158,7 +204,7 @@ function OwnerAiSettings({ local = false }: { local?: boolean }) {
   );
 }
 
-function KeyCard({ provider, info, disabled, onChanged }: { provider: Provider; info: KeyInfo; disabled: boolean; onChanged: () => void }) {
+function KeyCard({ provider, info, disabled, onChanged, onModels }: { provider: Provider; info: KeyInfo; disabled: boolean; onChanged: () => void; onModels: (m: string[]) => void }) {
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ kind: 'success' | 'error'; text: string; models?: string[] } | null>(null);
@@ -169,6 +215,7 @@ function KeyCard({ provider, info, disabled, onChanged }: { provider: Provider; 
     try {
       const r = await api<{ ok: boolean; latencyMs: number; models?: string[]; message?: string }>('POST', `/api/admin/ai/test/${provider}`, useNew ? { apiKey: key.trim() } : {});
       setResult(r.ok ? { kind: 'success', text: `Kết nối thành công (${r.latencyMs} ms). ${r.models?.length ?? 0} mô hình khả dụng.`, models: r.models } : { kind: 'error', text: r.message ?? 'Kết nối thất bại' });
+      if (r.ok && r.models) onModels(r.models);
     } catch (e) {
       setResult({ kind: 'error', text: (e as Error).message });
     } finally {
@@ -178,9 +225,13 @@ function KeyCard({ provider, info, disabled, onChanged }: { provider: Provider; 
   const save = async () => {
     setBusy(true);
     try {
-      await api('PUT', `/api/admin/ai/keys/${provider}`, { apiKey: key.trim() });
+      const r = await api<{ model: string | null; modelError: string | null }>('PUT', `/api/admin/ai/keys/${provider}`, { apiKey: key.trim() });
       setKey('');
-      setResult({ kind: 'success', text: 'Đã lưu API key (mã hóa).' });
+      setResult(
+        r.modelError
+          ? { kind: 'error', text: `Đã lưu API key (mã hóa), nhưng kiểm tra key thất bại: ${r.modelError}` }
+          : { kind: 'success', text: `Đã lưu API key (mã hóa)${r.model ? ` · dùng mô hình ${r.model}` : ''}.` },
+      );
       onChanged();
     } catch (e) {
       setResult({ kind: 'error', text: (e as Error).message });

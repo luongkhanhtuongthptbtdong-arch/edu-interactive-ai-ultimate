@@ -113,7 +113,22 @@ export function aiAdminRouter(ctx: AppContext, ai: AiService) {
       const hint = await ai.saveKey(provider, apiKey, req.user!.id);
       // Không ghi API key vào nhật ký, chỉ 4 ký tự cuối.
       await audit(ctx.db, { actorId: req.user!.id, ip: req.ip, action: 'ai.key.set', targetType: 'ai_provider', targetId: provider, detail: { hint } });
-      res.json({ ok: true, hint });
+      // Nhà cung cấp chính chưa có key (vd. giáo viên chỉ có key Gemini): dùng luôn nhà cung cấp vừa lưu làm chính.
+      const keys = await ai.keyStatus();
+      const s = await ai.settings();
+      if (s.primary_provider !== provider && !keys[s.primary_provider].configured) {
+        await ctx.db.query('UPDATE ai_settings SET primary_provider = $1, fallback_provider = NULL, updated_by = $2, updated_at = now() WHERE id = 1', [provider, req.user!.id]);
+        await audit(ctx.db, { actorId: req.user!.id, ip: req.ip, action: 'ai.settings.update', targetType: 'ai_settings', targetId: '1', detail: { primaryProvider: provider, reason: 'only_key' } });
+      }
+      // Kiểm tra mô hình đang chọn còn trong danh sách của key; nếu không, tự chọn mô hình phù hợp (không chặn việc lưu key nếu lỗi mạng).
+      let model: string | null = null;
+      let modelError: string | null = null;
+      try {
+        model = await ai.autoSelectModel(provider, req.user!.id, 'key_saved');
+      } catch (e) {
+        modelError = (toHttp(e, !!ctx.config.LOCAL_MODE) as { message: string }).message;
+      }
+      res.json({ ok: true, hint, model, modelError });
     }),
   );
 
@@ -142,6 +157,21 @@ export function aiAdminRouter(ctx: AppContext, ai: AiService) {
       } catch (e) {
         const he = toHttp(e) as { code?: string; message: string };
         res.json({ ok: false, latencyMs: Date.now() - t0, code: he.code, message: he.message });
+      }
+    }),
+  );
+
+  /** Tự chọn mô hình còn hoạt động trong danh sách mô hình của key đã lưu. */
+  r.post(
+    '/auto-model/:provider',
+    ah(async (req, res) => {
+      const provider = parse(providerSchema, req.params.provider) as ProviderId;
+      try {
+        const model = await ai.autoSelectModel(provider, req.user!.id, 'model_not_found');
+        if (!model) throw badRequest('ai_no_model', 'Không tìm thấy mô hình phù hợp trong danh sách của API key này (hoặc chưa lưu key).');
+        res.json({ model });
+      } catch (e) {
+        throw toHttp(e, !!ctx.config.LOCAL_MODE);
       }
     }),
   );

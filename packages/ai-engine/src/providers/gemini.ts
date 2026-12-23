@@ -57,8 +57,7 @@ export class GeminiProvider implements AiProvider {
     if (cand?.finishReason === 'SAFETY' || cand?.finishReason === 'PROHIBITED_CONTENT')
       throw new AiError('content_blocked', `gemini: phản hồi bị chặn (${cand.finishReason})`, 'gemini');
     const text = (cand?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
-    if (!text.trim()) throw new AiError('invalid_output', 'gemini: phản hồi rỗng', 'gemini');
-    if (cand?.finishReason === 'MAX_TOKENS') throw new AiError('invalid_output', 'gemini: phản hồi bị cắt do vượt giới hạn token đầu ra', 'gemini');
+    if (cand?.finishReason === 'MAX_TOKENS') throw new AiError('invalid_output', 'gemini: phản hồi bị cắt do vượt giới hạn token đầu ra', 'gemini', undefined, undefined, true);
     return {
       text,
       provider: 'gemini',

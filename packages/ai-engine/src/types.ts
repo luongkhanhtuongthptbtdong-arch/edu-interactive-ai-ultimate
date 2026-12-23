@@ -46,6 +46,10 @@ export class AiError extends Error {
     message: string,
     public provider?: ProviderId,
     public status?: number,
+    /** Mô hình gợi ý chờ bao lâu rồi thử lại (429 giới hạn tốc độ có RetryInfo). */
+    public retryAfterMs?: number,
+    /** Phản hồi bị cắt vì hết giới hạn token đầu ra (có thể thử lại với giới hạn lớn hơn). */
+    public truncated = false,
   ) {
     super(message);
   }

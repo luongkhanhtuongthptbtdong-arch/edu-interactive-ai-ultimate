@@ -53,8 +53,9 @@ export class OpenAiProvider implements AiProvider {
     const choice = r?.choices?.[0];
     if (choice?.message?.refusal) throw new AiError('content_blocked', `openai: mô hình từ chối yêu cầu (${choice.message.refusal})`, 'openai');
     const text = choice?.message?.content;
+    // Mô hình suy luận có thể dùng hết token cho phần suy luận và trả nội dung rỗng với finish_reason=length.
+    if (choice?.finish_reason === 'length') throw new AiError('invalid_output', 'openai: phản hồi bị cắt do vượt giới hạn token đầu ra', 'openai', undefined, undefined, true);
     if (typeof text !== 'string' || !text.trim()) throw new AiError('invalid_output', 'openai: phản hồi rỗng', 'openai');
-    if (choice?.finish_reason === 'length') throw new AiError('invalid_output', 'openai: phản hồi bị cắt do vượt giới hạn token đầu ra', 'openai');
     return {
       text,
       provider: 'openai',

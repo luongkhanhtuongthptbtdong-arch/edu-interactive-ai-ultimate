@@ -8,3 +8,4 @@ export * from './questions.js';
 export * from './image-problem.js';
 export * from './grading.js';
 export * from './activities.js';
+export * from './models.js';

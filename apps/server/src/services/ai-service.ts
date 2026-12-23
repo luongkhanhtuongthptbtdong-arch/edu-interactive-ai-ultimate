@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   AiError, AiGateway, GeminiProvider, OpenAiProvider, LESSON_PLAN_SYSTEM, QUESTION_SYSTEM, VERIFY_SYSTEM,
-  checkQuestions, compareVerification, lessonPlanPrompt, lessonPlanSchema, parseWithSchema, questionListSchema, questionPrompt,
+  checkQuestions, compareVerification, pickModel, lessonPlanPrompt, lessonPlanSchema, parseWithSchema, questionListSchema, questionPrompt,
   verifyPrompt, verifyResultSchema, type AiProvider, type GenerateResult, type LessonPlanInput, type ProviderId, type QuestionGenInput,
   type QuestionIssue, IMAGE_PROBLEM_SYSTEM, checkImageProblem, imageProblemPrompt, imageProblemSchema, type AiImage,
   type ImageProblemInput,
@@ -9,6 +9,7 @@ import {
 import type { AppContext } from '../lib/context.js';
 import { HttpError } from '../lib/errors.js';
 import { logger } from '../lib/logger.js';
+import { audit } from '../lib/audit.js';
 
 export interface AiSettingsRow {
   enabled: boolean;
@@ -33,11 +34,32 @@ const AI_ERROR_HINT: Record<string, string> = {
   auth_failed: 'API key AI không hợp lệ — chủ sở hữu cần kiểm tra lại trong Cài đặt AI.',
   quota_exceeded: 'Tài khoản nhà cung cấp AI đã hết hạn mức/tín dụng.',
 };
+/** Chế độ "trên máy này": chính giáo viên giữ API key, nên hướng dẫn nói thẳng việc cần làm. */
+const AI_ERROR_HINT_LOCAL: Record<string, string> = {
+  not_configured: 'Chưa có API key AI. Vào mục Cài đặt AI, dán API key Gemini hoặc OpenAI rồi bấm "Lưu key".',
+  auth_failed: 'API key AI không đúng hoặc đã bị thu hồi. Vào Cài đặt AI, tạo key mới tại Google AI Studio / OpenAI rồi lưu lại.',
+  quota_exceeded:
+    'API key đã hết lượt dùng (key Gemini miễn phí bị giới hạn số lượt mỗi ngày; key OpenAI cần nạp tín dụng). Thử lại sau, hoặc thêm key của nhà cung cấp còn lại làm dự phòng trong Cài đặt AI.',
+  rate_limited: 'Nhà cung cấp AI báo gửi quá nhiều yêu cầu trong thời gian ngắn. Đợi khoảng 1 phút rồi bấm lại.',
+  model_not_found: 'Mô hình AI đang chọn không còn được nhà cung cấp hỗ trợ. Vào Cài đặt AI, bấm "Kiểm tra key đã lưu" rồi "Tự chọn mô hình".',
+  timeout: 'AI phản hồi quá lâu. Kiểm tra Internet rồi thử lại; có thể giảm số tiết hoặc bớt tài liệu nguồn.',
+  network: 'Không kết nối được tới nhà cung cấp AI. Kiểm tra Internet của laptop (Wi-Fi lớp học không có Internet thì AI không chạy được).',
+  invalid_output: 'AI trả kết quả không đầy đủ. Bấm lại để thử lần nữa; nếu vẫn lỗi, giảm số tiết hoặc bớt yêu cầu.',
+};
 
-export const toHttp = (e: unknown) => {
-  if (e instanceof AiError) return new HttpError(AI_ERROR_STATUS[e.code] ?? 502, `ai_${e.code}`, AI_ERROR_HINT[e.code] ?? e.message);
+export const toHttp = (e: unknown, local = false) => {
+  if (e instanceof AiError) {
+    const hint = (local ? AI_ERROR_HINT_LOCAL[e.code] : undefined) ?? AI_ERROR_HINT[e.code];
+    // Giữ thông điệp gốc của nhà cung cấp (đã không chứa key) để giáo viên/kỹ thuật biết chính xác lỗi gì.
+    return new HttpError(AI_ERROR_STATUS[e.code] ?? 502, `ai_${e.code}`, hint ? (local ? `${hint} (Chi tiết: ${e.message})` : hint) : e.message);
+  }
   return e;
 };
+
+/** Số token đầu ra tối thiểu theo chức năng: giáo án / bài trình chiếu là JSON dài (mô hình suy luận còn tính cả token suy nghĩ). */
+const MIN_OUTPUT_TOKENS: Record<string, number> = { lesson_plan: 16000, deck: 16000, questions: 8000 };
+/** Trần an toàn chung cho các mô hình phổ biến hiện nay (gpt-4.1-mini: 32 768; Gemini flash: 65 536). */
+const MAX_OUTPUT_TOKENS = 32768;
 
 export class AiService {
   constructor(private ctx: AppContext) {}
@@ -91,21 +113,56 @@ export class AiService {
       : new GeminiProvider({ ...common, baseUrl: this.ctx.config.GEMINI_BASE_URL });
   }
 
+  /**
+   * Nhà cung cấp thực dùng: nhà cung cấp chính nếu có key, nếu không thì nhà cung cấp còn lại có key
+   * (giáo viên chỉ nhập key Gemini nhưng cấu hình còn để OpenAI là chính vẫn dùng được AI).
+   */
+  private route(s: AiSettingsRow, keys: Record<ProviderId, { configured: boolean }>): { primary: ProviderId | null; fallback: ProviderId | null } {
+    const other: ProviderId = s.primary_provider === 'openai' ? 'gemini' : 'openai';
+    const primary = keys[s.primary_provider].configured ? s.primary_provider : keys[other].configured ? other : null;
+    const fallback = s.fallback_provider && s.fallback_provider !== primary && keys[s.fallback_provider].configured ? s.fallback_provider : null;
+    return { primary, fallback };
+  }
+
   /** Trạng thái hiển thị cho giáo viên (không lộ key). */
   async publicStatus() {
     const [s, keys] = await Promise.all([this.settings(), this.keyStatus()]);
-    const ready = s.enabled && keys[s.primary_provider].configured && !!this.ctx.secretBox;
+    const { primary, fallback } = this.route(s, keys);
+    const ready = s.enabled && !!primary && !!this.ctx.secretBox;
+    const local = !!this.ctx.config.LOCAL_MODE;
     return {
       ready,
       enabled: s.enabled,
-      primaryProvider: s.primary_provider,
-      fallbackProvider: s.fallback_provider && keys[s.fallback_provider].configured ? s.fallback_provider : null,
+      primaryProvider: primary ?? s.primary_provider,
+      fallbackProvider: fallback,
       message: ready
         ? null
         : !s.enabled
-          ? 'Chủ sở hữu đã tạm tắt chức năng AI.'
-          : 'Chức năng AI chưa sẵn sàng: chủ sở hữu phần mềm cần cấu hình API key (OpenAI hoặc Gemini) trong mục Cài đặt AI.',
+          ? local ? 'Chức năng AI đang tắt. Bật lại trong mục Cài đặt AI.' : 'Chủ sở hữu đã tạm tắt chức năng AI.'
+          : local
+            ? 'Chức năng AI chưa sẵn sàng: vào mục Cài đặt AI, dán API key Google Gemini (lấy tại aistudio.google.com/apikey) hoặc OpenAI rồi bấm "Lưu key".'
+            : 'Chức năng AI chưa sẵn sàng: chủ sở hữu phần mềm cần cấu hình API key (OpenAI hoặc Gemini) trong mục Cài đặt AI.',
     };
+  }
+
+  /**
+   * Mô hình đang chọn không còn (404) hoặc chưa kiểm tra: liệt kê mô hình bằng chính key đã lưu, chọn mô hình
+   * phù hợp nhất, lưu vào cấu hình và ghi nhật ký. Trả tên mô hình mới, hoặc null nếu không tìm được.
+   */
+  async autoSelectModel(provider: ProviderId, actorId: string | null, reason: string): Promise<string | null> {
+    const p = await this.provider(provider);
+    if (!p) return null;
+    const s = await this.settings();
+    const current = provider === 'openai' ? s.openai_model : s.gemini_model;
+    const models = await p.listModels();
+    const pick = pickModel(provider, models, reason === 'model_not_found' ? undefined : current);
+    if (!pick || pick === current) return pick;
+    await this.ctx.db.query(`UPDATE ai_settings SET ${provider === 'openai' ? 'openai_model' : 'gemini_model'} = $1, updated_at = now() WHERE id = 1`, [pick]);
+    await audit(this.ctx.db, { actorId, action: 'ai.model.auto', targetType: 'ai_settings', targetId: '1', detail: { provider, from: current, to: pick, reason } }).catch(
+      (e: unknown) => logger.warn('ai_model_audit_failed', { err: String((e as Error).message) }),
+    );
+    logger.info('ai_model_auto_selected', { provider, from: current, to: pick, reason });
+    return pick;
   }
 
   private cost(s: AiSettingsRow, model: string, inTok: number, outTok: number) {
@@ -132,35 +189,66 @@ export class AiService {
 
   /** Gọi AI có kiểm hạn mức, thử lại/chuyển nhà cung cấp và ghi nhật ký từng lần gọi. */
   private async run(userId: string, feature: string, requestId: string, req: { system: string; prompt: string; json: boolean; temperature?: number; images?: AiImage[] }) {
-    const s = await this.settings();
-    if (!s.enabled) throw new HttpError(503, 'ai_disabled', 'Chủ sở hữu đã tạm tắt chức năng AI.');
-    const primary = await this.provider(s.primary_provider);
+    let s = await this.settings();
+    if (!s.enabled) throw new HttpError(503, 'ai_disabled', this.ctx.config.LOCAL_MODE ? 'Chức năng AI đang tắt. Bật lại trong mục Cài đặt AI.' : 'Chủ sở hữu đã tạm tắt chức năng AI.');
+    const keys = await this.keyStatus();
+    const route = this.route(s, keys);
+    const primary = route.primary ? await this.provider(route.primary) : null;
     if (!primary) throw new AiError('not_configured', 'not configured');
-    const fb = s.fallback_provider ? await this.provider(s.fallback_provider) : null;
+    const fb = route.fallback ? await this.provider(route.fallback) : null;
     await this.checkQuota(userId, s);
-    const modelOf = (p: ProviderId) => (p === 'openai' ? s.openai_model : s.gemini_model);
-    // Ghi nhật ký tuần tự để id tăng đúng thứ tự các lần thử (chính → dự phòng); lỗi ghi không chặn kết quả AI.
-    let logs: Promise<unknown> = Promise.resolve();
-    const gw = new AiGateway({
-      primary: { provider: primary, model: modelOf(primary.id) },
-      fallback: fb ? { provider: fb, model: modelOf(fb.id) } : null,
-      onAttempt: ({ provider, model, error, result }) => {
-        logs = logs.then(() =>
-          this.ctx.db.query(
-            `INSERT INTO ai_usage (request_id, user_id, feature, provider, model, input_tokens, output_tokens, cost_usd, success, error_code, latency_ms)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-            [
-              requestId, userId, feature, provider, result?.model ?? model, result?.inputTokens ?? 0, result?.outputTokens ?? 0,
-              result ? this.cost(s, model, result.inputTokens, result.outputTokens) : 0, !!result, error?.code ?? null, result?.latencyMs ?? null,
-            ],
-          ).catch((e: unknown) => console.error('[ai_usage] ghi nhật ký thất bại:', (e as Error).message)),
-        );
-      },
-    });
-    try {
-      return await gw.generate({ ...req, temperature: req.temperature ?? Number(s.temperature), maxOutputTokens: s.max_output_tokens });
-    } finally {
-      await logs;
+    const baseFeature = feature.split('.')[0]!;
+    let maxOutputTokens = Math.min(MAX_OUTPUT_TOKENS, Math.max(s.max_output_tokens, MIN_OUTPUT_TOKENS[baseFeature] ?? 0));
+    const call = async () => {
+      const modelOf = (p: ProviderId) => (p === 'openai' ? s.openai_model : s.gemini_model);
+      // Ghi nhật ký tuần tự để id tăng đúng thứ tự các lần thử (chính → dự phòng); lỗi ghi không chặn kết quả AI.
+      let logs: Promise<unknown> = Promise.resolve();
+      const gw = new AiGateway({
+        primary: { provider: primary, model: modelOf(primary.id) },
+        fallback: fb ? { provider: fb, model: modelOf(fb.id) } : null,
+        onAttempt: ({ provider, model, error, result }) => {
+          logs = logs.then(() =>
+            this.ctx.db.query(
+              `INSERT INTO ai_usage (request_id, user_id, feature, provider, model, input_tokens, output_tokens, cost_usd, success, error_code, latency_ms)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+              [
+                requestId, userId, feature, provider, result?.model ?? model, result?.inputTokens ?? 0, result?.outputTokens ?? 0,
+                result ? this.cost(s, model, result.inputTokens, result.outputTokens) : 0, !!result, error?.code ?? null, result?.latencyMs ?? null,
+              ],
+            ).catch((e: unknown) => console.error('[ai_usage] ghi nhật ký thất bại:', (e as Error).message)),
+          );
+        },
+      });
+      try {
+        return await gw.generate({ ...req, temperature: req.temperature ?? Number(s.temperature), maxOutputTokens });
+      } finally {
+        await logs;
+      }
+    };
+    let healed = false;
+    let widened = false;
+    for (;;) {
+      try {
+        return await call();
+      } catch (e) {
+        if (!(e instanceof AiError)) throw e;
+        // Mô hình bị nhà cung cấp ngừng (vd. gemini-2.5-flash, 10/2026): tự chọn mô hình còn hoạt động rồi thử lại một lần.
+        if (e.code === 'model_not_found' && e.provider && !healed) {
+          healed = true;
+          const picked = await this.autoSelectModel(e.provider, userId, 'model_not_found').catch(() => null);
+          if (picked) {
+            s = await this.settings();
+            continue;
+          }
+        }
+        // Bị cắt vì hết token đầu ra: thử lại một lần với giới hạn gấp đôi (tối đa trần an toàn).
+        if (e.truncated && !widened && maxOutputTokens < MAX_OUTPUT_TOKENS) {
+          widened = true;
+          maxOutputTokens = Math.min(MAX_OUTPUT_TOKENS, maxOutputTokens * 2);
+          continue;
+        }
+        throw e;
+      }
     }
   }
 
@@ -196,7 +284,7 @@ export class AiService {
       const { data, result } = await this.runJson(userId, 'lesson_plan', requestId, LESSON_PLAN_SYSTEM, lessonPlanPrompt(input), (t) => parseWithSchema(t, lessonPlanSchema));
       return { requestId, plan: data, meta: meta(result) };
     } catch (e) {
-      throw toHttp(e);
+      throw toHttp(e, !!this.ctx.config.LOCAL_MODE);
     }
   }
 
@@ -219,7 +307,7 @@ export class AiService {
       }
       return { requestId, questions: data.questions, issues, verification, meta: meta(result) };
     } catch (e) {
-      throw toHttp(e);
+      throw toHttp(e, !!this.ctx.config.LOCAL_MODE);
     }
   }
 
@@ -240,7 +328,7 @@ export class AiService {
       if (input.task === 'transcribe') data.solution = null;
       return { requestId, result: data, issues: checkImageProblem(data, input.ocrText), meta: meta(result) };
     } catch (e) {
-      throw toHttp(e);
+      throw toHttp(e, !!this.ctx.config.LOCAL_MODE);
     }
   }
 }

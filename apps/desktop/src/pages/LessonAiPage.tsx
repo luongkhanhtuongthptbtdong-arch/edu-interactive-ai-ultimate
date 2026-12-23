@@ -5,7 +5,7 @@ import { api, edu, local, type ExtractedDoc } from '../lib/bridge';
 import { Alert, PageHeader, Spinner } from '../components/ui';
 import { LessonPlanView } from '../components/LessonPlanView';
 import { SourceDocPicker } from '../components/SourceDocPicker';
-import { useAiStatus } from './AiSettingsPage';
+import { AiErrorBox, useAiStatus } from './AiSettingsPage';
 import { fmtDate } from '../lib/format';
 
 interface Draft { id?: string; title: string; subject: string; grade: number; topic: string; content: LessonPlan; source?: string }
@@ -96,7 +96,7 @@ export function LessonAiPage() {
   return (
     <div>
       <PageHeader title="Soạn bài giảng AI" subtitle="Kế hoạch bài dạy theo GDPT 2018 / CV 5512: mục tiêu, 4 hoạt động, phiếu học tập, bài tập phân hóa, đánh giá." />
-      {status && !status.ready && <div className="mb-4"><Alert kind="warn">{status.message} Giáo án đã lưu vẫn xem được.</Alert></div>}
+      {status && !status.ready && <div className="mb-4"><AiErrorBox kind="warn" message={`${status.message ?? ''} Giáo án đã lưu vẫn xem được.`} /></div>}
       <div className="grid gap-4 xl:grid-cols-[360px_1fr]">
         <div className="space-y-4">
           <form onSubmit={submit} className="card space-y-3">
@@ -134,7 +134,7 @@ export function LessonAiPage() {
         </div>
         <div className="card min-h-[400px]">
           {busy && <div className="flex items-center gap-2 text-sm"><Spinner /> {busy}</div>}
-          {err && <Alert kind="error">{err}</Alert>}
+          {err && <AiErrorBox message={err} />}
           {msg && !busy && <div className="mb-3"><Alert kind="success">{msg}</Alert></div>}
           {!draft && !busy && <p className="text-sm text-slate-500">Điền thông tin bên trái và bấm "Soạn bằng AI", hoặc mở giáo án đã lưu.</p>}
           {draft && !busy && (
