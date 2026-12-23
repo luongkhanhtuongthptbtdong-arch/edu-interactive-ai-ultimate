@@ -52,7 +52,7 @@ export function App() {
 }
 
 /** Task pane mở từ https://localhost: ứng dụng EDU chạy "Lớp học trên máy này" → đăng nhập bằng mã ghép nối. */
-const ON_THIS_PC = typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+const ON_THIS_PC = typeof location !== 'undefined' && location.protocol === 'https:' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
 
 function Login({ onLogin }: { onLogin: (u: User) => void }) {
   const [usePair, setUsePair] = useState(ON_THIS_PC);
