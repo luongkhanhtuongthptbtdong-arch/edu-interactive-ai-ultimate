@@ -1,5 +1,5 @@
 import PptxGenJS from 'pptxgenjs';
-import { activityAnswerNotes, activityOptionText, parseBody, PX_TO_IN, PX_TO_PT, THEME_COLORS, type Deck, type Slide } from '@edu/document-export';
+import { activityAnswerNotes, activityOptionText, parseBody, PX_TO_IN, PX_TO_PT, THEME_COLORS, type Deck, type Slide, type SlideElement } from '@edu/document-export';
 
 /**
  * Xuất bài trình chiếu ra PowerPoint (.pptx).
@@ -64,7 +64,8 @@ export async function buildPptx(
   deck: Deck,
   renderSlide: (slide: Slide, index: number) => string,
   measure: SlideMeasurer,
-  imageOf: (slide: Slide) => Promise<SlideImage | null>,
+  /** Ảnh theo id (ảnh bố cục của slide hoặc ảnh đặt tự do). */
+  imageOf: (id: string) => Promise<SlideImage | null>,
 ): Promise<{ data: Uint8Array; mathImages: number; warnings: string[] }> {
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE'; // 13,333 × 7,5 in
@@ -91,8 +92,21 @@ export async function buildPptx(
       s.addShape(pptx.ShapeType.rect, { x: inch(880), y: inch(title.y + title.h + 30), w: inch(160), h: inch(8), fill: { color: th.accent }, line: { color: th.accent, width: 0 } });
 
     for (const b of boxes) {
+      const em = /^e(\d+)$/.exec(b.k);
+      if (em) {
+        const el = slide.elements[Number(em[1])];
+        if (el) {
+          const r = await addElement(pptx, s, el, b, th, imageOf);
+          if (r.math) {
+            mathImages++;
+            latex.push(el.text);
+          }
+          if (r.warning) warnings.push(`Slide ${i + 1}: ${r.warning}`);
+        }
+        continue;
+      }
       if (b.k === 'img') {
-        const img = await imageOf(slide);
+        const img = slide.imageId ? await imageOf(slide.imageId) : null;
         if (img && slide.layout === 'picture') {
           // Ảnh toàn trang: giữ tỉ lệ, căn giữa trong khung 16:9.
           const k = Math.min(1920 / img.widthPx, 1080 / img.heightPx);
@@ -147,6 +161,81 @@ export async function buildPptx(
   }
   const buf = (await pptx.write({ outputType: 'nodebuffer', compression: true })) as Buffer;
   return { data: new Uint8Array(buf), mathImages, warnings };
+}
+
+const SHAPE_MAP: Record<SlideElement['shape'], string> = {
+  rect: 'rect', roundRect: 'roundRect', ellipse: 'ellipse', triangle: 'triangle', arrow: 'rightArrow', star: 'star5', line: 'line',
+};
+
+/**
+ * Phần tử đặt tự do → đối tượng gốc PowerPoint (hộp chữ, hình, ảnh) theo đúng toạ độ trong trình soạn.
+ * Chữ có công thức → ảnh PNG đã chụp (mã LaTeX đưa vào ghi chú), giống phần nội dung theo bố cục.
+ */
+async function addElement(
+  pptx: PptxGenJS,
+  s: PptxGenJS.Slide,
+  e: SlideElement,
+  b: MeasuredBox,
+  th: (typeof THEME_COLORS)[keyof typeof THEME_COLORS],
+  imageOf: (id: string) => Promise<SlideImage | null>,
+): Promise<{ math: boolean; warning?: string }> {
+  const box = { x: inch(e.x), y: inch(e.y), w: inch(e.w), h: inch(e.h) };
+  if (e.kind === 'image') {
+    const img = e.imageId ? await imageOf(e.imageId) : null;
+    if (!img) return { math: false, warning: 'không tải được một ảnh.' };
+    // object-fit: contain — giữ tỉ lệ trong khung.
+    const k = Math.min(e.w / img.widthPx, e.h / img.heightPx);
+    const w = img.widthPx * k, h = img.heightPx * k;
+    s.addImage({ data: img.data, x: inch(e.x + (e.w - w) / 2), y: inch(e.y + (e.h - h) / 2), w: inch(w), h: inch(h), altText: 'Hình' });
+    return { math: false };
+  }
+  const textOpts = {
+    fontFace: 'Arial',
+    fontSize: Math.round(e.fontSize * PX_TO_PT * 10) / 10,
+    color: e.color || (e.kind === 'shape' && e.fill ? 'FFFFFF' : th.text),
+    bold: e.bold,
+    italic: e.italic,
+    underline: e.underline ? { style: 'sng' as const } : undefined,
+    align: e.align,
+    valign: e.valign,
+    fit: 'none' as const,
+    wrap: true,
+    lineSpacingMultiple: 1.15,
+    lang: 'vi-VN',
+  };
+  const runs = (text: string) =>
+    text.split('\n').map((l, idx, all) => {
+      const bullet = /^\s*[-•]\s+/.test(l);
+      return { text: bullet ? l.replace(/^\s*[-•]\s+/, '') : l, options: { bullet: bullet ? { indent: e.fontSize * 0.6 } : false, breakLine: idx < all.length - 1 } };
+    });
+  const math = !!(b.math && b.png);
+  if (e.kind === 'shape') {
+    const line = e.stroke && e.strokeWidth > 0 ? { color: e.stroke, width: e.strokeWidth * PX_TO_PT } : { type: 'none' as const };
+    if (e.shape === 'line') {
+      s.addShape(pptx.ShapeType.line, { x: box.x, y: box.y, w: box.w, h: 0, line: { color: e.stroke || e.fill || th.text, width: Math.max(e.strokeWidth || 4, 2) * PX_TO_PT } });
+      return { math: false };
+    }
+    const shapeOpts = { ...box, fill: e.fill ? { color: e.fill } : { type: 'none' as const }, line, ...(e.shape === 'roundRect' ? { rectRadius: 0.2 } : {}) };
+    const type = SHAPE_MAP[e.shape] as PptxGenJS.ShapeType;
+    if (e.text && !math) s.addText(runs(e.text), { ...shapeOpts, ...textOpts, shape: type, margin: [20 * PX_TO_PT, 20 * PX_TO_PT, 12 * PX_TO_PT, 12 * PX_TO_PT] });
+    else s.addShape(type, shapeOpts);
+  } else if (!math) {
+    s.addText(runs(e.text), {
+      ...box,
+      ...textOpts,
+      margin: e.fill ? [20 * PX_TO_PT, 20 * PX_TO_PT, 12 * PX_TO_PT, 12 * PX_TO_PT] : 0,
+      fill: e.fill ? { color: e.fill } : undefined,
+      line: e.stroke && e.strokeWidth > 0 ? { color: e.stroke, width: e.strokeWidth * PX_TO_PT } : undefined,
+    });
+    return { math: false };
+  } else if (e.fill || (e.stroke && e.strokeWidth > 0)) {
+    s.addShape(pptx.ShapeType.rect, { ...box, fill: e.fill ? { color: e.fill } : { type: 'none' }, line: e.stroke && e.strokeWidth > 0 ? { color: e.stroke, width: e.strokeWidth * PX_TO_PT } : { type: 'none' } });
+  }
+  if (math) {
+    const r = b.tight ?? b;
+    s.addImage({ data: `data:image/png;base64,${Buffer.from(b.png!).toString('base64')}`, x: inch(r.x), y: inch(r.y), w: inch(r.w), h: inch(r.h), altText: stripMath(e.text) });
+  }
+  return { math };
 }
 
 /** Mã chạy trong cửa sổ đo: trả về hộp của mọi phần tử data-k (toạ độ tương đối với slide). */

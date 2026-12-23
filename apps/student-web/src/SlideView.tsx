@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { SLIDE_CSS, SLIDE_H, SLIDE_W, slideHtml, type Slide, type SlideTheme } from '@edu/document-export/slides';
+import { SLIDE_CSS, SLIDE_H, SLIDE_W, slideHtml, slideImageIds, type Slide, type SlideTheme } from '@edu/document-export/slides';
 import { assetUrl } from './api';
 
 // CSS khung slide dùng chung với ứng dụng giáo viên (chèn một lần).
@@ -32,17 +32,21 @@ export function SlideView({ slide, theme, token, number, total, maxHeight }: {
 }) {
   ensureCss();
   const [box, boxW] = useWidth<HTMLDivElement>();
-  const [img, setImg] = useState<string | null>(null);
-  const key = slide.layout === 'image' || slide.layout === 'picture' ? slide.imageId : null;
+  const [images, setImages] = useState<ReadonlyMap<string, string>>(new Map());
+  const keys = slideImageIds(slide).join('|');
   useEffect(() => {
     let alive = true;
-    setImg(null);
-    if (key) void assetUrl(token, key).then((u) => alive && setImg(u));
+    setImages(new Map());
+    const list = keys ? keys.split('|') : [];
+    void Promise.all(list.map(async (k) => [k, await assetUrl(token, k).catch(() => null)] as const)).then((pairs) => {
+      if (alive) setImages(new Map(pairs.filter((p): p is readonly [string, string] => !!p[1])));
+    });
     return () => {
       alive = false;
     };
-  }, [key, token]);
-  const html = useMemo(() => slideHtml(slide, theme, { number, total, imageSrc: img }), [slide, theme, number, total, img]);
+  }, [keys, token]);
+  const img = slide.imageId ? (images.get(slide.imageId) ?? null) : null;
+  const html = useMemo(() => slideHtml(slide, theme, { number, total, imageSrc: img, images }), [slide, theme, number, total, img, images]);
   const width = maxHeight ? Math.min(boxW, (maxHeight * SLIDE_W) / SLIDE_H) : boxW;
   const scale = width / SLIDE_W;
   return (

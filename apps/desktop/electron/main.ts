@@ -20,7 +20,7 @@ import { extractDocument } from './doc-extract.js';
 import { LIBRARY_KINDS, LibraryStore } from './library-store.js';
 import { OCR_LANGS, OcrService, type OcrLang } from './ocr.js';
 import { EXPORT_FORMATS, ExportService, safeFileName, tempHtml, type ExportFormat, type PdfPrinter } from './export-service.js';
-import { deckFromLesson, deckPrintHtml, deckSchema, slideHtml, slideStageHtml, type Deck } from '@edu/document-export';
+import { deckFromLesson, deckPrintHtml, deckSchema, slideHtml, slideImageIds, slideStageHtml, type Deck } from '@edu/document-export';
 import { DeckStore } from './deck-store.js';
 import { buildScorm, SCORM_VERSIONS } from '@edu/scorm';
 import { loadScormAssets } from '@edu/scorm/node';
@@ -587,12 +587,13 @@ async function bootstrap() {
   const deckImages = (deck: Deck) => {
     const m = new Map<string, string>();
     for (const sl of deck.slides)
-      if (sl.imageId && !m.has(sl.imageId))
-        try {
-          m.set(sl.imageId, slideImage(sl.imageId).data);
-        } catch {
-          /* ảnh đã bị xóa khỏi thư viện: slide hiện "Không tải được ảnh" */
-        }
+      for (const id of [...(sl.imageId ? [sl.imageId] : []), ...slideImageIds(sl)])
+        if (!m.has(id))
+          try {
+            m.set(id, slideImage(id).data);
+          } catch {
+            /* ảnh đã bị xóa khỏi thư viện: slide hiện "Không tải được ảnh" */
+          }
     return m;
   };
   ipcMain.handle('decks:list', safe(() => decks.list()));
@@ -655,6 +656,26 @@ async function bootstrap() {
       return `pg:${id}`;
     }),
   );
+  /** Chèn ảnh từ máy vào slide: chuẩn hóa (tối đa 2400 px, PNG nếu có nền trong suốt, còn lại JPEG) rồi lưu riêng như ảnh trang. */
+  ipcMain.handle(
+    'decks:pickImage',
+    safe(async () => {
+      const r = await dialog.showOpenDialog(win!, { title: 'Chèn ảnh vào slide', properties: ['openFile'], filters: [{ name: 'Ảnh', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'] }] });
+      if (r.canceled || !r.filePaths[0]) return null;
+      const file = r.filePaths[0];
+      if ((await stat(file)).size > 25 * 1024 * 1024) throw new Error('Ảnh lớn hơn 25 MB.');
+      let img = nativeImage.createFromPath(file);
+      if (img.isEmpty()) throw new Error('Không đọc được ảnh (định dạng không hỗ trợ hoặc tệp hỏng).');
+      const sz = img.getSize();
+      if (sz.width > 2400 || sz.height > 2400) img = img.resize(sz.width >= sz.height ? { width: 2400 } : { height: 2400 });
+      const png = /\.(png|gif|webp)$/i.test(file);
+      await mkdir(pageDir, { recursive: true });
+      const id = randomUUID();
+      await writeFile(join(pageDir, `${id}.${png ? 'png' : 'jpg'}`), png ? img.toPNG() : img.toJPEG(88));
+      const out = img.getSize();
+      return { id: `pg:${id}`, width: out.width, height: out.height };
+    }),
+  );
   ipcMain.handle(
     'decks:exportPptx',
     safe(async (input: unknown) => {
@@ -664,11 +685,11 @@ async function bootstrap() {
       const out = await withSlideStage(exporter.katexCss(), (measure) =>
         buildPptx(
           deck,
-          (sl, i) => slideHtml(sl, deck.theme, { number: i + 1, total: deck.slides.length, imageSrc: sl.imageId ? (deckImages({ ...deck, slides: [sl] }).get(sl.imageId) ?? null) : null }),
+          (sl, i) => slideHtml(sl, deck.theme, { number: i + 1, total: deck.slides.length, images: deckImages({ ...deck, slides: [sl] }) }),
           measure,
-          async (sl) => {
+          async (id) => {
             try {
-              return sl.imageId ? slideImage(sl.imageId) : null;
+              return slideImage(id);
             } catch {
               return null;
             }

@@ -15,7 +15,8 @@ const AI_TYPES: QuestionType[] = ['mcq', 'true_false', 'short_answer', 'fill_bla
 export function slideText(s: Slide): string {
   const act = s.activity ? [s.activity.stem] : [];
   const quiz = s.quiz ? [s.quiz.question, ...s.quiz.options] : [];
-  return [s.title, s.subtitle, s.body, s.body2, s.imageCaption, ...quiz, ...act].map((x) => x.trim()).filter(Boolean).join('\n');
+  const els = (s.elements ?? []).map((e) => e.text);
+  return [s.title, s.subtitle, s.body, s.body2, s.imageCaption, ...quiz, ...act, ...els].map((x) => x.trim()).filter(Boolean).join('\n');
 }
 
 /**

@@ -39,6 +39,20 @@ const imageProblem = (solve) => ({
   solution: solve ? { steps: ['Theo định lí Pythagore: $BC^2 = AB^2 + AC^2 = 36 + 64 = 100$', '$BC = 10$ cm'], answer: '$BC = 10$ cm' } : null,
   confidence: 'high',
 });
+// Bài trình chiếu: câu trắc nghiệm thứ hai cố ý sai đáp án (Δ = 4 nhưng answerIndex trỏ "Δ = 16") để kiểm thử bước kiểm chứng.
+const deck = {
+  title: 'Phương trình bậc hai một ẩn',
+  slides: [
+    { kind: 'title', title: 'Phương trình bậc hai một ẩn', subtitle: 'Toán 9', notes: 'Chào lớp, giới thiệu bài.' },
+    { kind: 'activity', title: 'Khởi động', item: { type: 'word_cloud', stem: 'Một từ em nghĩ tới khi nghe "phương trình"?', maxWords: 1 } },
+    { kind: 'content', title: 'Định nghĩa', bullets: ['Dạng $ax^2 + bx + c = 0$ với $a \\neq 0$', '$x$ là ẩn; $a, b, c$ là hệ số'], notes: 'Nhấn mạnh điều kiện a khác 0.' },
+    { kind: 'activity', title: 'Kiểm tra nhanh', item: questions.questions[0] },
+    { kind: 'two_column', title: 'Công thức nghiệm', left: ['$\\Delta = b^2 - 4ac$'], right: ['$\\Delta > 0$: hai nghiệm phân biệt', '$\\Delta < 0$: vô nghiệm'], notes: '' },
+    { kind: 'activity', title: 'Tính biệt thức', item: questions.questions[1] },
+    { kind: 'activity', title: 'Đúng hay sai?', item: questions.questions[2] },
+    { kind: 'activity', title: 'Tự đánh giá', item: { type: 'poll', stem: 'Em hiểu bài đến đâu?', options: ['Rất rõ', 'Cần xem lại'] } },
+  ],
+};
 const verify = { results: [{ index: 0, answer: 1, confident: true, note: '' }, { index: 1, answer: 0, confident: true, note: '$\\Delta = 16-12 = 4$' }, { index: 2, answer: [true, true, false, true], confident: true, note: '' }] };
 
 http.createServer((req, res) => {
@@ -58,7 +72,7 @@ http.createServer((req, res) => {
         const solve = String(parts[0]?.text ?? '').includes('GIẢI từng bước');
         return send(200, { model: j.model, choices: [{ message: { content: JSON.stringify(imageProblem(solve)) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1500, completion_tokens: 600 } });
       }
-      const content = sys.includes('TỰ GIẢI') ? verify : sys.includes('kế hoạch bài dạy') ? plan : questions;
+      const content = sys.includes('TỰ GIẢI') ? verify : sys.includes('BÀI TRÌNH CHIẾU') ? deck : sys.includes('kế hoạch bài dạy') ? plan : questions;
       return setTimeout(() => send(200, { model: j.model, choices: [{ message: { content: JSON.stringify(content) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1200, completion_tokens: 2400 } }), 300);
     }
     send(404, { error: { message: 'not found' } });

@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { imageProblemInputSchema, lessonPlanInputSchema, questionGenInputSchema, type ProviderId } from '@edu/ai-engine';
+import { deckGenInputSchema, imageProblemInputSchema, lessonPlanInputSchema, questionGenInputSchema, type ProviderId } from '@edu/ai-engine';
 import { withTransaction } from '@edu/database';
 import { ah, badRequest, parse } from '../lib/errors.js';
 import { audit } from '../lib/audit.js';
@@ -65,6 +65,12 @@ export function aiRouter(ctx: AppContext, ai: AiService) {
     requireActiveLicense(ctx),
     limiter,
     ah(async (req, res) => res.json(await ai.lessonPlan(req.user!.id, parse(lessonPlanInputSchema, req.body)))),
+  );
+  r.post(
+    '/deck',
+    requireActiveLicense(ctx),
+    limiter,
+    ah(async (req, res) => res.json(await ai.deck(req.user!.id, parse(deckGenInputSchema, req.body)))),
   );
   r.post(
     '/questions',

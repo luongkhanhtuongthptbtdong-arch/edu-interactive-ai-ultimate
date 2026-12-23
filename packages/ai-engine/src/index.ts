@@ -9,3 +9,4 @@ export * from './image-problem.js';
 export * from './grading.js';
 export * from './activities.js';
 export * from './models.js';
+export * from './deck.js';

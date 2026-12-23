@@ -66,6 +66,7 @@ contextBridge.exposeInMainWorld('edu', {
     fromLesson: (lessonId: string) => ipcRenderer.invoke('decks:fromLesson', lessonId),
     pickPresentation: () => ipcRenderer.invoke('decks:pickPresentation'),
     savePageImage: (dataUrl: string) => ipcRenderer.invoke('decks:savePageImage', dataUrl),
+    pickImage: () => ipcRenderer.invoke('decks:pickImage'),
     image: (libraryId: string) => ipcRenderer.invoke('slides:image', libraryId),
     exportPptx: (deck: unknown) => ipcRenderer.invoke('decks:exportPptx', deck),
     exportPdf: (deck: unknown) => ipcRenderer.invoke('decks:exportPdf', deck),

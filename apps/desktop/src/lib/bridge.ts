@@ -128,6 +128,8 @@ export interface EduBridge {
     pickPresentation(): Promise<Local<PresentationImport | null>>;
     /** Lưu ảnh một trang (data URL JPEG/PNG), trả về mã ảnh "pg:..." dùng cho slide. */
     savePageImage(dataUrl: string): Promise<Local<string>>;
+    /** Chọn ảnh trên máy để chèn vào slide; null nếu hủy. */
+    pickImage(): Promise<Local<{ id: string; width: number; height: number } | null>>;
     image(libraryId: string): Promise<Local<string>>;
     exportPptx(deck: import('@edu/document-export').Deck): Promise<Local<{ path: string; mathImages: number; warnings: string[] } | null>>;
     exportPdf(deck: import('@edu/document-export').Deck): Promise<Local<{ path: string } | null>>;

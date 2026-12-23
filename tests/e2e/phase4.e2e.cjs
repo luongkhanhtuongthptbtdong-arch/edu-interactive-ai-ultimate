@@ -193,11 +193,12 @@ for (let k = 1; k <= 6; k++)
       const n0 = await list.getByRole('button').count();
       assert.ok(n0 >= 8, `giáo án → ${n0} slide`);
       // Slide nội dung có công thức khối + gạch đầu dòng
-      await win.getByRole('button', { name: 'Nội dung', exact: true }).click();
+      await win.getByRole('button', { name: 'Slide mới', exact: true }).click();
       const form = win.getByRole('region', { name: 'Nội dung slide' });
       await form.getByRole('textbox', { name: 'Tiêu đề' }).fill('Công thức Newton – Leibniz');
       await form.getByRole('textbox', { name: 'Nội dung' }).fill('Nếu $F$ là một nguyên hàm của $f$ trên $[a;b]$ thì:\n$$\\int_a^b f(x)\\,dx = F(b) - F(a)$$\n- Ví dụ: tính diện tích hình phẳng\n- Chú ý dấu của hàm số');
-      // Câu hỏi từ ngân hàng
+      // Câu hỏi từ ngân hàng (thẻ Tương tác trên thanh công cụ)
+      await win.getByRole('tab', { name: 'Tương tác' }).click();
       await win.getByRole('button', { name: 'Câu hỏi từ ngân hàng' }).click();
       const qd = win.getByRole('dialog', { name: 'Thêm slide câu hỏi từ ngân hàng' });
       await qd.getByLabel('Dạng').selectOption({ label: 'Trắc nghiệm nhiều lựa chọn' });
@@ -242,6 +243,7 @@ for (let k = 1; k <= 6; k++)
       const list = win.getByRole('complementary', { name: 'Danh sách slide' });
       const total = await list.getByRole('button').count();
       await stub([], out('bai-giang.pptx'));
+      await win.getByRole('tab', { name: 'Trình chiếu' }).click();
       await win.getByRole('button', { name: 'Xuất PowerPoint' }).click();
       await win.getByText(/Đã xuất PowerPoint\. \d+ đoạn có công thức được chèn dạng ảnh/).waitFor({ timeout: 120000 });
       const z = await JSZip.loadAsync(readFileSync(out('bai-giang.pptx')));

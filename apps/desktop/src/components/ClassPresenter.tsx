@@ -3,7 +3,7 @@ import {
   BarChart3, CheckCircle2, ChevronLeft, ChevronRight, LogOut, Play, QrCode, Smartphone, Square, Users, X,
 } from 'lucide-react';
 import { isSurvey, liveItemSchema, type LiveItem } from '@edu/ai-engine';
-import { isInteractiveSlide, studentSafeSlide, type Deck, type Slide } from '@edu/document-export';
+import { isInteractiveSlide, slideImageIds, studentSafeSlide, type Deck, type Slide } from '@edu/document-export';
 import { api, edu, local } from '../lib/bridge';
 import type { ClassInfo, SessionDetail } from '../lib/live-types';
 import { useQr } from '../lib/use-qr';
@@ -36,14 +36,20 @@ export function activityProblems(deck: Deck): string[] {
 }
 
 type Panel = 'none' | 'qr' | 'results' | 'start' | 'end';
-const imageKeys = (deck: Deck) => [...new Set(deck.slides.filter((s) => (s.layout === 'image' || s.layout === 'picture') && s.imageId).map((s) => s.imageId!))];
+const imageKeys = (deck: Deck) => [...new Set(deck.slides.flatMap((s) => slideImageIds(s)))];
 
 /**
  * Trình chiếu kèm lớp học (kiểu ClassPoint): chiếu toàn màn hình; bấm "Mở lớp" để hiện mã QR, học sinh quét bằng điện thoại
  * nhận slide đang chiếu và trả lời các slide hoạt động; kết quả (biểu đồ, đám mây từ, câu trả lời) chiếu ngay lên màn hình.
  * Phím: ←/→ chuyển slide · Q mã QR · R kết quả · B bắt đầu/dừng hoạt động · A công bố đáp án · Esc thoát.
  */
-export function ClassPresenter({ deck, start, onClose }: { deck: Deck; start: number; onClose: (index: number) => void }) {
+export function ClassPresenter({ deck, start, onClose, openClass = false }: {
+  deck: Deck;
+  start: number;
+  onClose: (index: number) => void;
+  /** Mở lớp (chế độ tự do) và hiện mã QR ngay khi bắt đầu trình chiếu. */
+  openClass?: boolean;
+}) {
   const { info } = useApp();
   const [i, setI] = useState(start);
   const [localReveal, setLocalReveal] = useState(false);
@@ -192,6 +198,13 @@ export function ClassPresenter({ deck, start, onClose }: { deck: Deck; start: nu
       setBusy(null);
     }
   };
+
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (!openClass || autoOpened.current) return;
+    autoOpened.current = true;
+    void startClass('open', null);
+  }, [openClass]);
 
   const endClass = async () => {
     if (!session) return onClose(i);

@@ -4,7 +4,7 @@ import {
   checkQuestions, compareVerification, pickModel, lessonPlanPrompt, lessonPlanSchema, parseWithSchema, questionListSchema, questionPrompt,
   verifyPrompt, verifyResultSchema, type AiProvider, type GenerateResult, type LessonPlanInput, type ProviderId, type QuestionGenInput,
   type QuestionIssue, IMAGE_PROBLEM_SYSTEM, checkImageProblem, imageProblemPrompt, imageProblemSchema, type AiImage,
-  type ImageProblemInput,
+  type ImageProblemInput, DECK_SYSTEM, aiDeckSchema, checkDeck, deckPrompt, deckQuestions, type DeckGenInput, type DeckIssue,
 } from '@edu/ai-engine';
 import type { AppContext } from '../lib/context.js';
 import { HttpError } from '../lib/errors.js';
@@ -306,6 +306,31 @@ export class AiService {
         }
       }
       return { requestId, questions: data.questions, issues, verification, meta: meta(result) };
+    } catch (e) {
+      throw toHttp(e, !!this.ctx.config.LOCAL_MODE);
+    }
+  }
+
+  /** Bài trình chiếu tương tác: slide nội dung + hoạt động; đáp án được kiểm tra tất định và (nếu bật) AI giải độc lập để đối chiếu. */
+  async deck(userId: string, input: DeckGenInput) {
+    const requestId = randomUUID();
+    try {
+      const { data, result } = await this.runJson(userId, 'deck', requestId, DECK_SYSTEM, deckPrompt(input), (t) => parseWithSchema(t, aiDeckSchema));
+      const issues: DeckIssue[] = checkDeck(data, input.activities);
+      let verification: 'done' | 'skipped' | 'failed' = 'skipped';
+      const qs = deckQuestions(data);
+      if (input.verify && qs.length) {
+        try {
+          const v = await this.runJson(userId, 'deck.verify', requestId, VERIFY_SYSTEM, verifyPrompt(qs.map((x) => x.q)), (t) => parseWithSchema(t, verifyResultSchema), 0);
+          issues.push(...compareVerification(qs.map((x) => x.q), v.data).map((x) => ({ slide: qs[x.index]!.slide, severity: x.severity, message: x.message })));
+          verification = 'done';
+        } catch (e) {
+          if (e instanceof HttpError) throw e;
+          verification = 'failed';
+          logger.warn('ai_deck_verify_failed', { err: String((e as Error).message) });
+        }
+      }
+      return { requestId, deck: data, issues, verification, meta: meta(result) };
     } catch (e) {
       throw toHttp(e, !!this.ctx.config.LOCAL_MODE);
     }

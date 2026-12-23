@@ -1,5 +1,5 @@
 import katex from 'katex';
-import { liveItemSchema, type LessonPlan, type LiveItem, type Question } from '@edu/ai-engine';
+import { liveItemSchema, type AiDeck, type LessonPlan, type LiveItem, type Question } from '@edu/ai-engine';
 import { z } from 'zod';
 import { esc } from './xml.js';
 
@@ -8,7 +8,7 @@ import { esc } from './xml.js';
  * trình chiếu trong ứng dụng, đo bố cục khi xuất PowerPoint và in PDF — nên bản xuất khớp với bản xem trước.
  */
 
-export const SLIDE_LAYOUTS = ['title', 'section', 'content', 'two_column', 'image', 'quiz', 'activity', 'picture'] as const;
+export const SLIDE_LAYOUTS = ['title', 'section', 'content', 'two_column', 'image', 'quiz', 'activity', 'picture', 'blank'] as const;
 export type SlideLayout = (typeof SLIDE_LAYOUTS)[number];
 export const SLIDE_LAYOUT_LABELS: Record<SlideLayout, string> = {
   title: 'Trang tiêu đề',
@@ -19,6 +19,7 @@ export const SLIDE_LAYOUT_LABELS: Record<SlideLayout, string> = {
   quiz: 'Câu hỏi trắc nghiệm',
   activity: 'Hoạt động tương tác',
   picture: 'Ảnh toàn trang (trang PDF)',
+  blank: 'Trống (tự thiết kế)',
 };
 /** Slide học sinh trả lời trên điện thoại khi trình chiếu kèm lớp học. */
 export const isInteractiveSlide = (s: Pick<Slide, 'layout' | 'quiz' | 'activity'>) => (s.layout === 'quiz' && !!s.quiz) || (s.layout === 'activity' && !!s.activity);
@@ -30,6 +31,44 @@ export const quizSchema = z.object({
   options: z.array(z.string().max(500)).min(2).max(6),
   answerIndex: z.number().int().min(0).max(5),
 });
+
+/** Hình vẽ sẵn (giống Chèn → Hình trong PowerPoint). */
+export const SHAPES = ['rect', 'roundRect', 'ellipse', 'triangle', 'arrow', 'star', 'line'] as const;
+export type ShapeKind = (typeof SHAPES)[number];
+export const SHAPE_LABELS: Record<ShapeKind, string> = {
+  rect: 'Hình chữ nhật', roundRect: 'Chữ nhật bo góc', ellipse: 'Hình tròn/elip', triangle: 'Tam giác', arrow: 'Mũi tên', star: 'Ngôi sao', line: 'Đường kẻ',
+};
+const hex = z.string().regex(/^([0-9A-Fa-f]{6})?$/, 'Màu dạng RRGGBB').default('');
+/**
+ * Phần tử đặt tự do trên slide (hộp chữ, ảnh, hình) — toạ độ theo khung 1920×1080, kéo/thả và đổi cỡ trong trình soạn.
+ * Vẽ phía trên nội dung theo bố cục; thứ tự trong mảng là thứ tự lớp (phần tử sau nằm trên).
+ */
+export const slideElementSchema = z.object({
+  id: z.string().min(1).max(64),
+  kind: z.enum(['text', 'image', 'shape']),
+  x: z.number().min(-1920).max(3840),
+  y: z.number().min(-1080).max(2160),
+  w: z.number().min(4).max(3840),
+  h: z.number().min(2).max(2160),
+  /** Chữ (hộp chữ, chữ trong hình): mỗi dòng một đoạn, "- " đầu dòng = gạch đầu dòng, $...$ = công thức. */
+  text: z.string().max(5000).default(''),
+  fontSize: z.number().int().min(8).max(240).default(40),
+  bold: z.boolean().default(false),
+  italic: z.boolean().default(false),
+  underline: z.boolean().default(false),
+  /** Rỗng = màu chữ của giao diện. */
+  color: hex,
+  align: z.enum(['left', 'center', 'right']).default('left'),
+  valign: z.enum(['top', 'middle', 'bottom']).default('top'),
+  /** Màu nền (rỗng = trong suốt). */
+  fill: hex,
+  /** Màu viền (rỗng = không viền). */
+  stroke: hex,
+  strokeWidth: z.number().min(0).max(40).default(0),
+  shape: z.enum(SHAPES).default('rect'),
+  imageId: z.string().max(64).nullable().default(null),
+});
+export type SlideElement = z.output<typeof slideElementSchema>;
 
 export const slideSchema = z.object({
   id: z.string().min(1).max(64),
@@ -48,8 +87,18 @@ export const slideSchema = z.object({
   /** Hoạt động tương tác (layout activity): câu hỏi có đáp án hoặc khảo sát (bình chọn, đám mây từ, trả lời mở). */
   activity: liveItemSchema.nullable().default(null),
   notes: z.string().max(10000).default(''),
+  /** Hộp chữ / ảnh / hình đặt tự do (giống PowerPoint). */
+  elements: z.array(slideElementSchema).max(100).default([]),
 });
 export type Slide = z.output<typeof slideSchema>;
+
+/** Mọi ảnh một slide cần (ảnh theo bố cục + ảnh đặt tự do), không trùng. */
+export function slideImageIds(slide: Pick<Slide, 'layout' | 'imageId' | 'elements'>): string[] {
+  const ids = new Set<string>();
+  if ((slide.layout === 'image' || slide.layout === 'picture') && slide.imageId) ids.add(slide.imageId);
+  for (const e of slide.elements ?? []) if (e.kind === 'image' && e.imageId) ids.add(e.imageId);
+  return [...ids];
+}
 
 export const deckSchema = z.object({
   title: z.string().trim().min(1).max(300),
@@ -123,6 +172,22 @@ export const SLIDE_CSS = `
 .edu-slide .pic{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 .edu-slide .pic img{width:${SLIDE_W}px;height:${SLIDE_H}px;object-fit:contain}
 .edu-slide .pic .noimg{font-size:40px;color:#94A3B8}
+.edu-slide .el{position:absolute;display:flex;flex-direction:column;overflow:visible;line-height:1.2;white-space:normal;word-wrap:break-word}
+.edu-slide .el.v-middle{justify-content:center}
+.edu-slide .el.v-bottom{justify-content:flex-end}
+.edu-slide .el .ln{margin:0;min-height:1.2em}
+.edu-slide .el .ln.bl{padding-left:1.1em;position:relative}
+.edu-slide .el .ln.bl::before{content:"";position:absolute;left:.25em;top:.6em;width:.35em;height:.35em;border-radius:50%;background:currentColor;transform:translateY(-50%)}
+.edu-slide .el-shape{padding:12px 20px}
+.edu-slide .el-shape.s-ellipse{border-radius:50%}
+.edu-slide .el-shape.s-roundRect{border-radius:28px}
+.edu-slide .el-shape.s-triangle{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.edu-slide .el-shape.s-arrow{clip-path:polygon(0 30%,62% 30%,62% 0,100% 50%,62% 100%,62% 70%,0 70%)}
+.edu-slide .el-shape.s-star{clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+.edu-slide .el-img img{width:100%;height:100%;object-fit:contain;display:block}
+.edu-slide .el-img .noimg{width:100%;height:100%;border:4px dashed #CBD5E1;display:flex;align-items:center;justify-content:center;font-size:28px;color:#94A3B8}
+.edu-slide.l-blank .bar{display:none}
+.edu-slide .ph{opacity:.35;font-style:italic}
 .edu-slide .katex{font-size:1.05em}
 .edu-slide .math-error{color:#DC2626;font-family:monospace}
 `;
@@ -135,6 +200,10 @@ export interface SlideRenderOptions {
   imageSrc?: string | null;
   /** Hiện đáp án câu hỏi trắc nghiệm. */
   reveal?: boolean;
+  /** Ảnh theo id (ảnh đặt tự do trên slide; cũng dùng cho ảnh bố cục nếu không truyền imageSrc). */
+  images?: ReadonlyMap<string, string>;
+  /** Trình soạn: hiện chữ gợi ý mờ ở ô tiêu đề / nội dung còn trống (giống PowerPoint). Không dùng khi xuất. */
+  placeholders?: boolean;
 }
 
 const MATH_RE = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
@@ -186,25 +255,29 @@ const LETTERS = 'ABCDEF';
 /** HTML một slide (phần tử .edu-slide 1920×1080). Các phần tử có data-k để đo vị trí khi xuất PowerPoint. */
 export function slideHtml(slide: Slide, theme: SlideTheme, opts: SlideRenderOptions = {}): string {
   const cls = `edu-slide t-${theme} l-${slide.layout}`;
-  const title = slide.title ? `<h1 data-k="title"${hasMath(slide.title) ? ' data-math="1"' : ''}>${mathTextHtml(slide.title)}</h1>` : '';
-  const foot = opts.number ? `<div class="foot" data-k="foot"><span></span><span>${opts.number}${opts.total ? ` / ${opts.total}` : ''}</span></div>` : '';
+  const els = elementsHtml(slide.elements ?? [], theme, opts.images);
+  const ph = { title: false, subtitle: false, body: false, body2: false };
+  if (opts.placeholders) ({ slide } = withPlaceholders(slide, ph));
+  if (opts.imageSrc === undefined && slide.imageId && opts.images) opts = { ...opts, imageSrc: opts.images.get(slide.imageId) ?? null };
+  const title = slide.title ? `<h1 data-k="title"${ph.title ? ' class="ph"' : ''}${hasMath(slide.title) ? ' data-math="1"' : ''}>${mathTextHtml(slide.title)}</h1>` : '';
+  const foot = opts.number && slide.layout !== 'blank' ? `<div class="foot" data-k="foot"><span></span><span>${opts.number}${opts.total ? ` / ${opts.total}` : ''}</span></div>` : '';
   let inner = '';
   switch (slide.layout) {
     case 'title':
     case 'section':
-      inner = `${title}<div class="rule"></div>${slide.subtitle ? `<div class="sub" data-k="sub"${hasMath(slide.subtitle) ? ' data-math="1"' : ''}>${mathTextHtml(slide.subtitle)}</div>` : ''}`;
+      inner = `${title}<div class="rule"></div>${slide.subtitle ? `<div class="sub${ph.subtitle ? ' ph' : ''}" data-k="sub"${hasMath(slide.subtitle) ? ' data-math="1"' : ''}>${mathTextHtml(slide.subtitle)}</div>` : ''}`;
       break;
     case 'content':
-      inner = `${title}<div class="rule"></div><div class="body">${blocksHtml(slide.body, 'b')}</div>`;
+      inner = `${title}<div class="rule"></div><div class="body${ph.body ? ' ph' : ''}">${blocksHtml(slide.body, 'b')}</div>`;
       break;
     case 'two_column':
-      inner = `${title}<div class="rule"></div><div class="body col1">${blocksHtml(slide.body, 'b')}</div><div class="body col2">${blocksHtml(slide.body2, 'c')}</div>`;
+      inner = `${title}<div class="rule"></div><div class="body col1${ph.body ? ' ph' : ''}">${blocksHtml(slide.body, 'b')}</div><div class="body col2${ph.body2 ? ' ph' : ''}">${blocksHtml(slide.body2, 'c')}</div>`;
       break;
     case 'image': {
       const img = opts.imageSrc
         ? `<img data-k="img" src="${esc(opts.imageSrc)}" alt="${esc(slide.imageCaption || slide.title || 'Hình')}">`
         : `<div class="noimg">${slide.imageId ? 'Không tải được ảnh' : 'Chưa chọn ảnh'}</div>`;
-      inner = `${title}<div class="rule"></div><div class="imgbox">${img}${slide.imageCaption ? `<div class="cap" data-k="cap">${mathTextHtml(slide.imageCaption)}</div>` : ''}</div><div class="body">${blocksHtml(slide.body, 'b')}</div>`;
+      inner = `${title}<div class="rule"></div><div class="imgbox">${img}${slide.imageCaption ? `<div class="cap" data-k="cap">${mathTextHtml(slide.imageCaption)}</div>` : ''}</div><div class="body${ph.body ? ' ph' : ''}">${blocksHtml(slide.body, 'b')}</div>`;
       break;
     }
     case 'quiz': {
@@ -225,10 +298,66 @@ export function slideHtml(slide: Slide, theme: SlideTheme, opts: SlideRenderOpti
       const img = opts.imageSrc
         ? `<img data-k="img" src="${esc(opts.imageSrc)}" alt="${esc(slide.title || 'Trang trình chiếu')}">`
         : `<div class="noimg">${slide.imageId ? 'Không tải được ảnh' : 'Chưa có ảnh'}</div>`;
-      return `<div class="${cls}"><div class="pic">${img}</div></div>`;
+      return `<div class="${cls}"><div class="pic">${img}</div>${els}</div>`;
     }
+    case 'blank':
+      inner = '';
+      break;
   }
-  return `<div class="${cls}"><div class="bar"></div>${inner}${foot}</div>`;
+  return `<div class="${cls}"><div class="bar"></div>${inner}${foot}${els}</div>`;
+}
+
+const PH = {
+  title: 'Bấm đúp để nhập tiêu đề',
+  subtitle: 'Bấm đúp để nhập dòng phụ',
+  body: 'Bấm đúp để nhập nội dung\n- Gạch đầu dòng bắt đầu bằng "- "\nCông thức: $x^2$',
+};
+/** Ô còn trống được điền chữ gợi ý; `ph` ghi lại ô nào là gợi ý để vẽ mờ. */
+function withPlaceholders(s: Slide, ph: { title: boolean; subtitle: boolean; body: boolean; body2: boolean }): { slide: Slide } {
+  const out = { ...s };
+  if (s.layout !== 'picture' && s.layout !== 'blank' && !s.title.trim()) [out.title, ph.title] = [PH.title, true];
+  if ((s.layout === 'title' || s.layout === 'section') && !s.subtitle.trim()) [out.subtitle, ph.subtitle] = [PH.subtitle, true];
+  if ((s.layout === 'content' || s.layout === 'two_column' || s.layout === 'image') && !s.body.trim()) [out.body, ph.body] = [PH.body, true];
+  if (s.layout === 'two_column' && !s.body2.trim()) [out.body2, ph.body2] = [PH.body, true];
+  return { slide: out };
+}
+
+/** Chữ trong hộp chữ / hình: mỗi dòng một đoạn; "- " = gạch đầu dòng; $...$ = công thức. */
+export function elementTextHtml(text: string): string {
+  return text
+    .split('\n')
+    .map((l) => {
+      const bullet = /^\s*[-•]\s+/.test(l);
+      const t = bullet ? l.replace(/^\s*[-•]\s+/, '') : l;
+      return `<p class="ln${bullet ? ' bl' : ''}">${t.trim() ? mathTextHtml(t) : '&#8203;'}</p>`;
+    })
+    .join('');
+}
+
+const px = (n: number) => `${Math.round(n * 10) / 10}px`;
+function elementsHtml(els: readonly SlideElement[], theme: SlideTheme, images?: ReadonlyMap<string, string>): string {
+  const th = THEME_COLORS[theme];
+  return els
+    .map((e, i) => {
+      const pos = `left:${px(e.x)};top:${px(e.y)};width:${px(e.w)};height:${px(e.h)}`;
+      if (e.kind === 'image') {
+        const src = e.imageId ? images?.get(e.imageId) : undefined;
+        const inner = src ? `<img src="${esc(src)}" alt="">` : `<div class="noimg">${e.imageId ? 'Đang tải ảnh…' : 'Chưa có ảnh'}</div>`;
+        return `<div class="el el-img" data-k="e${i}" style="${pos}">${inner}</div>`;
+      }
+      const font = `font-size:${e.fontSize}px;color:#${e.color || (e.kind === 'shape' && e.fill ? 'FFFFFF' : th.text)};font-weight:${e.bold ? 'bold' : 'normal'};font-style:${e.italic ? 'italic' : 'normal'};text-decoration:${e.underline ? 'underline' : 'none'};text-align:${e.align}`;
+      const math = hasMath(e.text) ? ' data-math="1"' : '';
+      if (e.kind === 'shape') {
+        if (e.shape === 'line') return `<div class="el el-shape s-line" data-k="e${i}" style="left:${px(e.x)};top:${px(e.y)};width:${px(e.w)};height:${px(Math.max(e.strokeWidth || 4, 2))};padding:0;background:#${e.stroke || e.fill || th.text}"></div>`;
+        const fill = e.fill ? `background:#${e.fill};` : '';
+        const border = e.stroke && e.strokeWidth > 0 && e.shape !== 'triangle' && e.shape !== 'arrow' && e.shape !== 'star' ? `border:${px(e.strokeWidth)} solid #${e.stroke};` : '';
+        return `<div class="el el-shape s-${e.shape} v-${e.valign}" data-k="e${i}"${math} style="${pos};${fill}${border}${font}">${e.text ? elementTextHtml(e.text) : ''}</div>`;
+      }
+      const fill = e.fill ? `background:#${e.fill};padding:12px 20px;` : '';
+      const border = e.stroke && e.strokeWidth > 0 ? `border:${px(e.strokeWidth)} solid #${e.stroke};` : '';
+      return `<div class="el el-text v-${e.valign}" data-k="e${i}"${math} style="${pos};${fill}${border}${font}">${elementTextHtml(e.text)}</div>`;
+    })
+    .join('');
 }
 
 const mathAttr = (t: string) => (hasMath(t) ? ' data-math="1"' : '');
@@ -375,6 +504,25 @@ export function deckFromLesson(plan: LessonPlan, meta: { subject: string; grade:
   return deckSchema.parse({ title: plan.title, subject: meta.subject, grade: meta.grade, theme: 'light', slides });
 }
 
+/** Bài trình chiếu do AI soạn → Deck (slide hoạt động giữ đáp án trong ghi chú người trình bày). */
+export function deckFromAi(ai: AiDeck, meta: { subject: string; grade: number | null }): Deck {
+  const bl = (xs: string[]) => xs.map((x) => `- ${x.replace(/\n+/g, ' ')}`).join('\n');
+  const slides: Slide[] = ai.slides.map((s) => {
+    switch (s.kind) {
+      case 'title':
+      case 'section':
+        return slideSchema.parse({ id: newSlideId(), layout: s.kind, title: s.title, subtitle: s.subtitle, notes: s.notes });
+      case 'content':
+        return slideSchema.parse({ id: newSlideId(), layout: 'content', title: s.title, body: bl(s.bullets), notes: s.notes });
+      case 'two_column':
+        return slideSchema.parse({ id: newSlideId(), layout: 'two_column', title: s.title, body: bl(s.left), body2: bl(s.right), notes: s.notes });
+      case 'activity':
+        return activitySlide(s.item, s.title);
+    }
+  });
+  return deckSchema.parse({ title: ai.title, subject: meta.subject, grade: meta.grade, theme: 'light', slides });
+}
+
 const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:">`;
 
 /** Trang trống chứa CSS slide, dùng cho cửa sổ đo bố cục khi xuất PowerPoint. */
@@ -385,7 +533,7 @@ export function slideStageHtml(katexCss: string): string {
 /** Cả bài trình chiếu thành một tài liệu in PDF: mỗi slide một trang 13,333 × 7,5 in (16:9). */
 export function deckPrintHtml(deck: Deck, katexCss: string, images: ReadonlyMap<string, string>): string {
   const pages = deck.slides
-    .map((s, i) => `<div class="page">${slideHtml(s, deck.theme, { number: i + 1, total: deck.slides.length, imageSrc: s.imageId ? (images.get(s.imageId) ?? null) : null })}</div>`)
+    .map((s, i) => `<div class="page">${slideHtml(s, deck.theme, { number: s.layout === 'picture' || s.layout === 'blank' ? undefined : i + 1, total: deck.slides.length, imageSrc: s.imageId ? (images.get(s.imageId) ?? null) : null, images })}</div>`)
     .join('');
   return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8">${CSP}<title>${esc(deck.title)}</title><style>${katexCss}\n${SLIDE_CSS}
 @page{size:13.333in 7.5in;margin:0}html,body{margin:0;padding:0}

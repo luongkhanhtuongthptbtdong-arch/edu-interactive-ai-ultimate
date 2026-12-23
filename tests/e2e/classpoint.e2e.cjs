@@ -20,6 +20,18 @@ const assert = require('node:assert/strict');
 const JSZip = require(require.resolve('jszip', { paths: [path.resolve(__dirname, '../../apps/desktop')] }));
 const { makeLessonPdf, LESSON } = require('../fixtures/make-lesson-pdf.cjs');
 const { makeLessonPptx } = require('../fixtures/make-lesson-pptx.cjs');
+const zlib = require('node:zlib');
+
+/** Ảnh PNG thật (dải màu 320×200) để chèn vào slide. */
+function makePng(w = 320, h = 200) {
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = y * (w * 3 + 1) + 1 + x * 3; raw[o] = (x * 255) / w; raw[o + 1] = 120; raw[o + 2] = (y * 255) / h; }
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
 
 const ROOT = path.resolve(__dirname, '../..');
 const DESKTOP = path.join(ROOT, 'apps/desktop');
@@ -137,6 +149,7 @@ async function launch(extra) {
     await step('Thêm slide hoạt động: đám mây từ, trắc nghiệm (soạn tay), bình chọn', async () => {
       const list = a.win.getByRole('complementary', { name: 'Danh sách slide' });
       await list.getByRole('button', { name: 'Slide 1' }).click();
+      await a.win.getByRole('tab', { name: 'Tương tác' }).click();
       await a.win.getByRole('button', { name: 'Đám mây từ', exact: true }).click();
       await a.win.getByLabel('Câu hỏi / yêu cầu').fill('Một từ em nghĩ tới khi nghe "parabol"?');
       await a.win.getByLabel('Mỗi học sinh gửi tối đa').selectOption('2');
@@ -326,6 +339,7 @@ async function launch(extra) {
       await a.nav('Thiết kế bài trình chiếu');
       await a.win.getByRole('button', { name: 'ham-so-bac-hai', exact: true }).click();
       await a.stub([], out('bai-giang.pptx'));
+      await a.win.getByRole('tab', { name: 'Trình chiếu' }).click();
       await a.win.getByRole('button', { name: 'Xuất PowerPoint' }).click();
       await a.win.getByText(/Đã xuất PowerPoint/).waitFor({ timeout: 60_000 });
       assert.ok(statSync(out('bai-giang.pptx')).size > 20_000);
@@ -338,6 +352,114 @@ async function launch(extra) {
       assert.match(s4, /Đỉnh của parabol/);
       const notes = (await Promise.all(Object.keys(zip.files).filter((f) => /notesSlide\d+\.xml$/.test(f)).map((f) => zip.file(f).async('string')))).join('\n');
       assert.match(notes, /Đáp án: A/);
+    });
+
+    await step('Trang chủ → AI soạn bài trình chiếu: slide + hoạt động; câu sai đáp án được đánh dấu "CẦN KIỂM TRA"', async () => {
+      await a.nav('Trang chủ');
+      await a.win.getByRole('button', { name: /AI soạn bài trình chiếu/ }).click();
+      const dlg = a.win.getByRole('dialog', { name: 'AI soạn bài trình chiếu tương tác' });
+      await dlg.getByLabel('Bài / chủ đề').fill('Phương trình bậc hai một ẩn');
+      await dlg.getByLabel('Lớp').selectOption('9');
+      await dlg.getByRole('button', { name: 'Soạn bằng AI' }).click();
+      await a.win.getByText(/đã soạn 8 slide, 5 hoạt động tương tác/).waitFor({ timeout: 60_000 });
+      await a.win.getByText(/Có 1 câu nghi sai đáp án \(slide 6\)/).waitFor();
+      const list = a.win.getByRole('complementary', { name: 'Danh sách slide' });
+      assert.equal(await list.getByRole('button', { name: /^Slide \d+$/ }).count(), 8);
+      assert.equal(await a.win.getByLabel('Tên bài trình chiếu').inputValue(), 'Phương trình bậc hai một ẩn');
+      await list.getByRole('button', { name: 'Slide 6' }).click();
+      assert.match(await a.win.getByLabel('Ghi chú người trình bày').inputValue(), /^⚠ CẦN KIỂM TRA: .*/);
+      // Giáo viên sửa đáp án: Δ = 16 − 12 = 4 → phương án A
+      await a.win.getByRole('button', { name: 'Sửa câu hỏi' }).click();
+      await a.win.getByLabel('Đáp án A').check();
+      await a.win.getByRole('button', { name: 'Lưu câu hỏi' }).click();
+      await a.win.getByRole('button', { name: 'Sửa câu hỏi' }).waitFor();
+      await a.win.screenshot({ path: path.join(SHOTS, '44-ai-deck.png') });
+    });
+
+    await step('Thiết kế kiểu PowerPoint: hộp chữ có công thức, hình, ảnh từ máy; kéo thả, hoàn tác/làm lại; gõ trực tiếp trên slide', async () => {
+      const list = a.win.getByRole('complementary', { name: 'Danh sách slide' });
+      await list.getByRole('button', { name: 'Slide 3' }).click();
+      const canvas = a.win.getByTestId('slide-canvas');
+      // Bấm đúp vào tiêu đề trên slide để gõ trực tiếp
+      await canvas.getByRole('button', { name: 'Tiêu đề (bấm đúp để gõ)' }).dblclick();
+      const t = canvas.getByLabel('Gõ tiêu đề');
+      await t.fill('Định nghĩa phương trình bậc hai');
+      await t.press('Enter');
+      await canvas.locator('.edu-slide h1').filter({ hasText: 'Định nghĩa phương trình bậc hai' }).waitFor();
+      await a.win.getByRole('tab', { name: 'Chèn' }).click();
+      await a.win.getByRole('button', { name: 'Công thức', exact: true }).click();
+      const fmt = a.win.getByRole('complementary', { name: 'Định dạng' });
+      await fmt.getByLabel(/^Chữ/).fill('Ghi nhớ: $\\Delta = b^2 - 4ac$');
+      await canvas.locator('.edu-slide .el .katex').first().waitFor();
+      const x0 = Number(await fmt.getByLabel('Trái').inputValue());
+      const box = await canvas.getByRole('button', { name: /^Hộp chữ: Ghi nhớ/ }).boundingBox();
+      await a.win.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await a.win.mouse.down();
+      await a.win.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 40, { steps: 6 });
+      await a.win.mouse.up();
+      const x1 = Number(await fmt.getByLabel('Trái').inputValue());
+      assert.ok(x1 > x0 + 50, `kéo hộp chữ: ${x0} → ${x1}`);
+      await a.win.getByRole('button', { name: 'Ngôi sao', exact: true }).click();
+      await fmt.getByLabel(/^Chữ/).fill('Nhớ!');
+      await canvas.locator('.edu-slide .el-shape.s-star').waitFor();
+      // Hoàn tác: bỏ chữ "Nhớ!" rồi bỏ ngôi sao; làm lại 2 lần đưa ngôi sao và chữ trở lại
+      await canvas.click({ position: { x: 5, y: 5 } });
+      await a.win.keyboard.press('Control+z');
+      await a.win.keyboard.press('Control+z');
+      await canvas.locator('.edu-slide .el-shape.s-star').waitFor({ state: 'detached' });
+      await a.win.keyboard.press('Control+y');
+      await canvas.locator('.edu-slide .el-shape.s-star').waitFor();
+      await a.win.keyboard.press('Control+y');
+      await canvas.locator('.edu-slide .el-shape.s-star').filter({ hasText: 'Nhớ!' }).waitFor();
+      // Ảnh từ máy
+      writeFileSync(out('hinh.png'), makePng());
+      await a.stub([out('hinh.png')], out('x'));
+      await a.win.getByRole('button', { name: 'Ảnh từ máy' }).click();
+      await canvas.locator('.edu-slide .el-img img').waitFor();
+      await a.win.screenshot({ path: path.join(SHOTS, '45-editor-powerpoint.png') });
+      await a.win.getByRole('button', { name: /^Lưu/ }).click();
+      await a.win.getByText('Đã lưu bài trình chiếu.').waitFor();
+    });
+
+    await step('Xuất PowerPoint: hộp chữ, hình, ảnh đặt tự do thành đối tượng PowerPoint thật', async () => {
+      await a.stub([], out('ai-deck.pptx'));
+      await a.win.getByRole('tab', { name: 'Trình chiếu' }).click();
+      await a.win.getByRole('button', { name: 'Xuất PowerPoint' }).click();
+      await a.win.getByText(/Đã xuất PowerPoint/).waitFor({ timeout: 60_000 });
+      const zip = await JSZip.loadAsync(readFileSync(out('ai-deck.pptx')));
+      const s3 = await zip.file('ppt/slides/slide3.xml').async('string');
+      assert.match(s3, /Định nghĩa phương trình bậc hai/);
+      assert.match(s3, /prst="star5"/);
+      assert.match(s3, /<a:t>Nhớ!<\/a:t>/);
+      assert.match(s3, /<p:pic>/);
+      const notes = (await Promise.all(Object.keys(zip.files).filter((f) => /notesSlide\d+\.xml$/.test(f)).map((f) => zip.file(f).async('string')))).join('\n');
+      assert.ok(notes.includes('\\Delta = b^2 - 4ac'), 'LaTeX của hộp chữ công thức trong ghi chú');
+    });
+
+    await step('Trang chủ → Mở lớp – QR: chọn bài, lớp mở và mã QR hiện ngay', async () => {
+      await a.win.getByRole('button', { name: 'Đóng trình soạn' }).click();
+      await a.nav('Trang chủ');
+      await a.win.getByRole('button', { name: /Mở lớp – QR/ }).click();
+      const dlg = a.win.getByRole('dialog', { name: 'Mở lớp – chọn bài để dạy' });
+      await dlg.getByRole('listitem').filter({ hasText: 'Phương trình bậc hai một ẩn' }).getByRole('button', { name: /Dạy – hiện QR/ }).click();
+      const show = a.win.getByRole('dialog', { name: 'Trình chiếu' });
+      const code = (await show.getByTestId('join-code').textContent({ timeout: 30_000 })).trim();
+      assert.match(code, /^\d{6}$/);
+      await show.getByRole('img', { name: /Mã QR vào lớp/ }).waitFor();
+      const ctx = await browser.newContext({ ...devices['Pixel 7'] });
+      const ph = await ctx.newPage();
+      await ph.goto(`http://${LAN}:${PORT}/join/?code=${code}`);
+      await ph.getByLabel('Họ và tên của em').fill('Cường');
+      await ph.getByRole('button', { name: 'Vào lớp' }).click();
+      await ph.getByText('● Trực tiếp').waitFor();
+      await ph.getByTestId('slide-pos').filter({ hasText: 'Slide 1/8' }).waitFor();
+      await a.win.screenshot({ path: path.join(SHOTS, '46-home-qr.png') });
+      await a.win.keyboard.press('Escape');
+      await a.win.keyboard.press('Escape');
+      await a.win.getByRole('alertdialog', { name: 'Thoát trình chiếu' }).getByRole('button', { name: 'Kết thúc lớp và thoát' }).click();
+      await show.waitFor({ state: 'detached' });
+      await ph.getByText('Phiên học đã kết thúc').waitFor();
+      await ctx.close();
     });
 
     // Nhập PowerPoint trực tiếp. Môi trường kiểm thử (Linux) không có Microsoft PowerPoint: thử bằng LibreOffice

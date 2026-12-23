@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { makeRightOrder, revealAnswer, type Question } from '@edu/ai-engine';
-import { mathTextHtml, slideHtml, SLIDE_CSS } from '@edu/document-export';
+import { mathTextHtml, slideHtml, slideImageIds, SLIDE_CSS } from '@edu/document-export';
 import { manifest12, manifest2004, SCHEMA_FILES } from './manifest.js';
 import { SCORM_QUESTION_TYPES, scormInputSchema, type ScormInput, type ScormSpec } from './schema.js';
 
@@ -155,20 +155,23 @@ export async function buildScorm(input: ScormInput, assets: ScormAssets, opts: S
     const deck = spec.deck;
     const imagePaths = new Map<string, string>();
     deck.slides.forEach((s, i) => {
-      let src: string | null = null;
-      if (s.layout === 'image' && s.imageId) {
-        src = imagePaths.get(s.imageId) ?? null;
+      // Ảnh bố cục (ảnh + nội dung, ảnh toàn trang) và ảnh đặt tự do: chép vào gói, slide trỏ tới đường dẫn tương đối.
+      const local = new Map<string, string>();
+      for (const id of slideImageIds(s)) {
+        let src = imagePaths.get(id) ?? null;
         if (!src) {
-          const url = opts.images?.get(s.imageId);
+          const url = opts.images?.get(id);
           const img = url ? dataUrlToBytes(url) : null;
           if (img) {
             src = `images/${imagePaths.size + 1}.${img.ext}`;
-            imagePaths.set(s.imageId, src);
+            imagePaths.set(id, src);
             add(src, img.bytes);
           } else warnings.push(`Slide ${i + 1}: không đọc được ảnh nên slide hiển thị "Không tải được ảnh".`);
         }
+        if (src) local.set(id, src);
       }
-      slides.push({ html: slideHtml(s, deck.theme, { number: i + 1, total: deck.slides.length, imageSrc: src, reveal: false }) });
+      const src = s.imageId ? (local.get(s.imageId) ?? null) : null;
+      slides.push({ html: slideHtml(s, deck.theme, { number: s.layout === 'picture' || s.layout === 'blank' ? undefined : i + 1, total: deck.slides.length, imageSrc: src, images: local, reveal: false }) });
     });
   }
 

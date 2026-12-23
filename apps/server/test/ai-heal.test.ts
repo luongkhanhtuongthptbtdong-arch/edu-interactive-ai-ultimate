@@ -16,6 +16,18 @@ const plan = {
     application: { name: 'Vận dụng', objective: 'o', content: 'c', product: 'p', durationMinutes: 10, organization: [{ step: 's', teacher: 't', students: 's' }] },
   },
 };
+const deck = {
+  title: 'Hàm số bậc hai',
+  slides: [
+    { kind: 'title', title: 'Hàm số bậc hai', subtitle: 'Toán 10', notes: '' },
+    { kind: 'activity', title: 'Khởi động', item: { type: 'word_cloud', stem: 'Nghe "parabol" em nghĩ tới gì?', maxWords: 1 } },
+    { kind: 'content', title: 'Định nghĩa', bullets: ['$y = ax^2 + bx + c$ với $a \\ne 0$'], notes: 'Nhấn mạnh $a \\ne 0$' },
+    { kind: 'activity', title: 'Kiểm tra nhanh', item: { type: 'mcq', level: 'nhan_biet', stem: 'Hàm nào là hàm bậc hai?', options: ['$y=2x+1$', '$y=x^2-1$', '$y=1/x$', '$y=3$'], answerIndex: 1, explanation: 'Có $x^2$' } },
+    { kind: 'activity', title: 'Đỉnh', item: { type: 'mcq', level: 'thong_hieu', stem: 'Đỉnh của $y=x^2-4x+3$?', options: ['$(2;-1)$', '$(-2;15)$', '$(1;0)$', '$(3;0)$'], answerIndex: 2, explanation: 'sai cố ý' } },
+    { kind: 'content', title: 'Ghi nhớ', bullets: ['Đỉnh $I(-b/2a; -\\Delta/4a)$'], notes: '' },
+  ],
+};
+const verifyDeck = { results: [{ index: 0, answer: 1, confident: true, note: '' }, { index: 1, answer: 0, confident: true, note: 'x=2, y=-1' }] };
 const ALIVE = 'gemini-3.5-flash';
 const reqs: { model: string; maxOutputTokens: number }[] = [];
 let truncateNext = 0;
@@ -33,7 +45,9 @@ const fakeGemini = (async (input: string | URL | Request, init?: RequestInit) =>
     truncateNext--;
     return reply(200, { candidates: [{ content: { parts: [{ text: '{"title": "Hàm' }] }, finishReason: 'MAX_TOKENS' }] });
   }
-  return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(plan) }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 }, modelVersion: ALIVE });
+  const system: string = body.systemInstruction?.parts?.[0]?.text ?? '';
+  const out = system.includes('TỰ GIẢI') ? verifyDeck : system.includes('BÀI TRÌNH CHIẾU') ? deck : plan;
+  return reply(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 }, modelVersion: ALIVE });
 }) as unknown as typeof fetch;
 
 let t: Awaited<ReturnType<typeof setup>>;
@@ -95,5 +109,19 @@ describe('AI tự phục hồi cấu hình', () => {
   it('nút "Tự chọn mô hình" trả mô hình còn hoạt động', async () => {
     const r = await t.api.post('/api/admin/ai/auto-model/gemini').set(auth(t.admin.accessToken));
     expect(r.body.model).toBe(ALIVE);
+  });
+
+  it('AI soạn bài trình chiếu tương tác: có hoạt động, kiểm chứng phát hiện đáp án sai ở đúng slide', async () => {
+    const r = await t.api.post('/api/ai/deck').set(auth(teacher.accessToken)).send({ subject: 'Toán', grade: 10, topic: 'Hàm số bậc hai', slideCount: 6, activities: ['word_cloud', 'mcq', 'mcq'] });
+    expect(r.status).toBe(200);
+    expect(r.body.deck.slides).toHaveLength(6);
+    expect(r.body.verification).toBe('done');
+    expect(r.body.issues).toContainEqual(expect.objectContaining({ slide: 5, severity: 'error' }));
+    expect(r.body.issues.some((x: { slide: number }) => x.slide === 4)).toBe(false);
+  });
+
+  it('AI soạn bài trình chiếu: kiểm tra đầu vào', async () => {
+    const r = await t.api.post('/api/ai/deck').set(auth(teacher.accessToken)).send({ subject: 'Toán', grade: 10, topic: 'x', slideCount: 99 });
+    expect(r.status).toBe(400);
   });
 });
